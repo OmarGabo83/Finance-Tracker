@@ -1,13 +1,12 @@
-// Firebase web configuration.
-// Omar/Muse: fill these values after creating the Firebase project
-// (see FIREBASE_SETUP.md). Until then the app runs fully in guest/local mode.
+// Firebase web configuration for project finance-tracker-omar (Spark free plan).
 // NOTE: the Firebase web apiKey is a public identifier, not a secret.
-// Security comes from Firebase Authentication + firestore.rules.
+// Security comes from Firebase Authentication + firestore.rules
+// (each user can access only users/{their-uid}/data/state).
 window.FIREBASE_CONFIG = {
-  apiKey: 'YOUR_API_KEY',
-  authDomain: 'YOUR_PROJECT.firebaseapp.com',
-  projectId: 'YOUR_PROJECT_ID',
-  storageBucket: 'YOUR_PROJECT.appspot.com',
-  messagingSenderId: 'YOUR_SENDER_ID',
-  appId: 'YOUR_APP_ID'
+  apiKey: 'AIzaSyD_Px4Zn6DAbkCX6u4vPorC-PHkbaCSO28',
+  authDomain: 'finance-tracker-omar.firebaseapp.com',
+  projectId: 'finance-tracker-omar',
+  storageBucket: 'finance-tracker-omar.firebasestorage.app',
+  messagingSenderId: '153719614365',
+  appId: '1:153719614365:web:da45a058831d3860645d74'
 };
