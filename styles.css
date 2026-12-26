@@ -172,3 +172,7 @@ html[data-theme="light"] .btn.out-btn{background:linear-gradient(135deg,#DC2626,
 .install-ic{width:52px;height:52px;border-radius:14px;flex:0 0 auto}
 .install-steps{margin:10px 0;padding-inline-start:22px;line-height:1.9}
 .install-steps li{margin:4px 0}
+.alloc-bar{display:flex;height:18px;border-radius:999px;overflow:hidden;background:var(--surface2);margin:10px 0}
+.alloc-bar span{display:block;height:100%;min-width:2px}
+span.in{color:#34d399}span.out{color:#f87171}
+html[data-theme="light"] span.in{color:#047857}html[data-theme="light"] span.out{color:#dc2626}

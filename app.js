@@ -36,6 +36,14 @@ const ACCOUNT_TYPES = {
   cash: { ar: 'كاش', en: 'Cash', icon: '💵' }, bank: { ar: 'بنك', en: 'Bank', icon: '🏦' },
   card: { ar: 'بطاقة', en: 'Card', icon: '💳' }, wallet: { ar: 'محفظة إلكترونية', en: 'E-wallet', icon: '📱' }
 };
+const ASSET_KINDS = {
+  stocks: { ar: 'أسهم / بورصة', en: 'Stocks', icon: '📈', color: '#2dd4bf' },
+  fund: { ar: 'صندوق استثمار', en: 'Investment fund', icon: '🧺', color: '#a3e635' },
+  gold: { ar: 'ذهب (جرام)', en: 'Gold (grams)', icon: '🥇', color: '#f59e0b' },
+  certificate: { ar: 'شهادات بنكية', en: 'Bank certificates', icon: '🏦', color: '#38bdf8' },
+  other: { ar: 'أصل آخر', en: 'Other asset', icon: '📦', color: '#94a3b8' }
+};
+const INVESTMENT_KINDS = ['stocks', 'fund', 'certificate'];
 const I18N = {
   ar: {
     appName: 'حسابك', tagline: 'مصروفاتك بصوتك، وبياناتك عندك',
@@ -288,14 +296,61 @@ function accountBalance(state, account) {
   }
   return bal;
 }
+function assetCurrentValue(a) {
+  if (!a) return 0;
+  if (a.kind === 'gold') return (a.grams || 0) * (a.pricePerGram || 0);
+  return a.currentValue != null ? a.currentValue : (a.value || 0);
+}
+function assetInvested(a) { return a && a.investedAmount != null ? a.investedAmount : null; }
+function assetProfitLoss(a) {
+  const invested = assetInvested(a);
+  if (invested == null) return null;
+  const pl = assetCurrentValue(a) - invested;
+  return { invested, current: assetCurrentValue(a), pl, pct: invested > 0 ? pl / invested * 100 : null };
+}
+function investmentSummary(state) {
+  let current = 0, invested = 0, hasInvested = false;
+  for (const a of state.assets || []) {
+    if (!INVESTMENT_KINDS.includes(a.kind)) continue;
+    const cur = convert(assetCurrentValue(a), a.currency || 'EGP', state);
+    current += cur;
+    const inv = assetInvested(a);
+    if (inv != null) { hasInvested = true; invested += convert(inv, a.currency || 'EGP', state); }
+  }
+  const pl = hasInvested ? current - invested : null;
+  return { current, invested: hasInvested ? invested : null, pl, pct: hasInvested && invested > 0 ? pl / invested * 100 : null };
+}
+function wealthAllocation(state) {
+  const b = { cash: 0, bank: 0, cardsWallets: 0, investments: 0, gold: 0, otherAssets: 0 };
+  let wallet = 0;
+  for (const a of state.accounts || []) {
+    const v = convert(accountBalance(state, a), a.currency, state);
+    if (a.type === 'cash') b.cash += v;
+    else if (a.type === 'bank') b.bank += v;
+    else { b.cardsWallets += v; if (a.type === 'wallet') wallet += v; }
+  }
+  for (const a of state.assets || []) {
+    const v = convert(assetCurrentValue(a), a.currency || 'EGP', state);
+    if (INVESTMENT_KINDS.includes(a.kind)) b.investments += v;
+    else if (a.kind === 'gold') b.gold += v;
+    else b.otherAssets += v;
+  }
+  const dt = debtTotals(state);
+  b.otherAssets += dt.owed; // money owed to you is an asset
+  const liabilitiesOnly = (state.liabilities || []).reduce((sum, l) => sum + convert(l.remaining || 0, l.currency || 'EGP', state), 0);
+  const liabilities = liabilitiesOnly + dt.owe;
+  const totalAssets = Object.values(b).reduce((sum, v) => sum + v, 0);
+  const buckets = Object.entries(b).map(([id, amount]) => ({ id, amount, pct: totalAssets > 0 ? amount / totalAssets * 100 : 0 }));
+  const liquid = b.cash + b.bank + wallet;
+  return { buckets, totalAssets, liabilities, liabilitiesOnly, debtsOwe: dt.owe, owedToMe: dt.owed,
+    netWorth: totalAssets - liabilities,
+    liquidity: { liquid, invested: b.investments, other: totalAssets - liquid - b.investments } };
+}
 function netWorth(state) {
-  const accounts = state.accounts.reduce((s, a) => s + convert(accountBalance(state, a), a.currency, state), 0);
-  const assets = (state.assets || []).reduce((s, a) => {
-    const v = a.kind === 'gold' ? (a.grams || 0) * (a.pricePerGram || 0) : (a.value || 0);
-    return s + convert(v, a.currency || state.settings.currency, state);
-  }, 0);
-  const liabilities = (state.liabilities || []).reduce((s, l) => s + convert(l.remaining || 0, l.currency || state.settings.currency, state), 0);
-  return { accounts, assets, liabilities, total: accounts + assets - liabilities };
+  const accounts = (state.accounts || []).reduce((s, a) => s + convert(accountBalance(state, a), a.currency, state), 0);
+  const assets = (state.assets || []).reduce((s, a) => s + convert(assetCurrentValue(a), a.currency || state.settings.currency, state), 0);
+  const wa = wealthAllocation(state);
+  return { accounts, assets, liabilities: wa.liabilities, owed: wa.owedToMe, total: wa.netWorth };
 }
 function budgetState(used, budget) {
   if (!budget || budget <= 0) return { pct: 0, state: 'none', remaining: null };
@@ -445,11 +500,30 @@ function answerQuestion(question, state, nowISO) {
   if (/دخلي|دخل|قبضت|income|earn|salary/.test(q)) {
     return { text: ar ? 'دخلك الشهر ده ' + F(income) + '.' : 'Your income this month is ' + F(income) + '.', breakdown: [] };
   }
+  const bucketLabel = (id) => ({ cash: ar ? 'كاش' : 'Cash', bank: ar ? 'بنك' : 'Bank', cardsWallets: ar ? 'كروت ومحافظ' : 'Cards & wallets',
+    investments: ar ? 'استثمارات' : 'Investments', gold: ar ? 'ذهب' : 'Gold', otherAssets: ar ? 'أصول أخرى' : 'Other assets' }[id] || id);
+  if (/توزيع|موزعه|موزعة|allocation|distributed/.test(q)) {
+    const wa = wealthAllocation(state);
+    const parts = wa.buckets.filter((x) => x.amount !== 0)
+      .map((x) => bucketLabel(x.id) + ' ' + F(x.amount) + ' (' + Math.round(x.pct) + '٪)');
+    return { text: ar ? 'توزيع فلوسك: ' + (parts.join('، ') || 'لسه مفيش أصول مسجلة') + '. صافي ثروتك ' + F(wa.netWorth) + '.'
+                       : 'Your allocation: ' + (parts.join(', ') || 'no assets recorded yet') + '. Net worth ' + F(wa.netWorth) + '.',
+             breakdown: wa.buckets.filter((x) => x.amount !== 0).map((x) => ({ label: bucketLabel(x.id) + ' ' + Math.round(x.pct) + '٪', amount: x.amount })) };
+  }
+  if (/استثمار|بورصه|بورصة|اسهم|أسهم|invest|stocks/.test(q)) {
+    const inv = investmentSummary(state);
+    if (!inv.current && inv.invested == null) return { text: ar ? 'لسه مسجلتش استثمارات. ضيفها من المزيد ← صافي الثروة ← إضافة أصل واختار أسهم/بورصة أو صندوق استثمار.' : 'No investments recorded yet. Add them in More → Net worth → Add asset.', breakdown: [] };
+    const plText = inv.pl == null ? '' : (ar ? '، ' + (inv.pl >= 0 ? 'مكسب ' : 'خسارة ') + F(Math.abs(inv.pl)) + (inv.pct != null ? ' (' + Math.round(inv.pct) + '٪)' : '') + ' عن اللي استثمرته ' + F(inv.invested)
+                                              : ', ' + (inv.pl >= 0 ? 'up ' : 'down ') + F(Math.abs(inv.pl)) + (inv.pct != null ? ' (' + Math.round(inv.pct) + '%)' : '') + ' on ' + F(inv.invested) + ' invested');
+    return { text: ar ? 'استثماراتك قيمتها دلوقتي ' + F(inv.current) + plText + '.' : 'Your investments are worth ' + F(inv.current) + plText + '.',
+             breakdown: [{ label: ar ? 'القيمة الحالية' : 'Current value', amount: inv.current }]
+               .concat(inv.invested != null ? [{ label: ar ? 'المستثمر' : 'Invested', amount: inv.invested }] : []) };
+  }
   if (/صافي|ثروه|ثروة|net worth/.test(q)) {
-    const nw = netWorth(state);
-    return { text: ar ? 'صافي ثروتك ' + F(nw.total) + ' (أرصدة ' + F(nw.accounts) + ' + أصول ' + F(nw.assets) + ' − التزامات ' + F(nw.liabilities) + ').'
-                       : 'Your net worth is ' + F(nw.total) + ' (balances ' + F(nw.accounts) + ' + assets ' + F(nw.assets) + ' − liabilities ' + F(nw.liabilities) + ').',
-             breakdown: [{ label: ar ? 'الأرصدة' : 'Balances', amount: nw.accounts }, { label: ar ? 'الأصول' : 'Assets', amount: nw.assets }, { label: ar ? 'الالتزامات' : 'Liabilities', amount: nw.liabilities }] };
+    const wa = wealthAllocation(state);
+    return { text: ar ? 'صافي ثروتك ' + F(wa.netWorth) + ' (أصول ' + F(wa.totalAssets) + ' − التزامات وديون ' + F(wa.liabilities) + ').'
+                       : 'Your net worth is ' + F(wa.netWorth) + ' (assets ' + F(wa.totalAssets) + ' − liabilities & debts ' + F(wa.liabilities) + ').',
+             breakdown: wa.buckets.filter((x) => x.amount !== 0).map((x) => ({ label: bucketLabel(x.id) + ' ' + Math.round(x.pct) + '٪', amount: x.amount })) };
   }
   if (/ادخر|ادخار|save|saving/.test(q)) {
     const rate = income > 0 ? Math.max(0, Math.round((income - spent) / income * 100)) : 0;
@@ -492,7 +566,7 @@ function installSnoozed(snoozeUntil, now) {
   return until > (now == null ? Date.now() : now);
 }
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { parseVoiceText, parseSms, answerQuestion, normalizeArabic, extractAmount, guessCategory, periodRange, prevPeriodRange, csvCell, netWorth, accountBalance, convert, sumTx, budgetState, monthComparison, goalPlan, debtRemaining, debtTotals, recurringStatus, categoriesFor, deleteCategory, catLabel, todayISO, installPlatform, isStandaloneDisplay, installSnoozed, CATEGORIES, PAYMENT_METHODS };
+  module.exports = { parseVoiceText, parseSms, answerQuestion, normalizeArabic, extractAmount, guessCategory, periodRange, prevPeriodRange, csvCell, netWorth, wealthAllocation, investmentSummary, assetCurrentValue, assetProfitLoss, accountBalance, convert, sumTx, budgetState, monthComparison, goalPlan, debtRemaining, debtTotals, recurringStatus, categoriesFor, deleteCategory, catLabel, todayISO, installPlatform, isStandaloneDisplay, installSnoozed, CATEGORIES, PAYMENT_METHODS };
 }
 
 /* ---------- browser app ---------- */
@@ -577,12 +651,17 @@ function sanitizeState(raw) {
     kind: ['bill', 'subscription', 'installment'].includes(r.kind) ? r.kind : 'bill',
     lastPaidPeriod: str(r.lastPaidPeriod, 20)
   }));
-  s.assets = arr(raw.assets, 100).filter((a) => a && typeof a === 'object').map((a) => ({
-    id: str(a.id, 40) || uid(), name: str(a.name, 80),
-    kind: ['gold', 'certificate', 'other'].includes(a.kind) ? a.kind : 'other',
-    grams: Math.abs(num(a.grams, 1e6)), pricePerGram: Math.abs(num(a.pricePerGram)),
-    value: Math.abs(num(a.value)), currency: CURRENCIES.includes(a.currency) ? a.currency : 'EGP'
-  }));
+  s.assets = arr(raw.assets, 100).filter((a) => a && typeof a === 'object').map((a) => {
+    const currentValue = Math.abs(num(a.currentValue != null ? a.currentValue : a.value));
+    return {
+      id: str(a.id, 40) || uid(), name: str(a.name, 80),
+      kind: ASSET_KINDS[a.kind] ? a.kind : 'other',
+      grams: Math.abs(num(a.grams, 1e6)), pricePerGram: Math.abs(num(a.pricePerGram)),
+      investedAmount: a.investedAmount != null ? Math.abs(num(a.investedAmount)) : null,
+      currentValue, value: currentValue,
+      currency: CURRENCIES.includes(a.currency) ? a.currency : 'EGP'
+    };
+  });
   s.liabilities = arr(raw.liabilities, 100).filter((l) => l && typeof l === 'object').map((l) => ({
     id: str(l.id, 40) || uid(), name: str(l.name, 80), remaining: Math.abs(num(l.remaining)),
     monthly: Math.abs(num(l.monthly)), currency: CURRENCIES.includes(l.currency) ? l.currency : 'EGP'
@@ -780,6 +859,54 @@ Object.assign(I18N.en, {
   copyFail: 'Could not copy automatically; copy this link yourself:'
 });
 
+Object.assign(I18N.ar, {
+  stocks: 'أسهم / بورصة', fund: 'صندوق استثمار', investedAmount: 'المبلغ المستثمر (التكلفة)',
+  currentValue: 'القيمة الحالية', profitLoss: 'المكسب / الخسارة', allocation: 'توزيع الثروة',
+  bucketCash: 'كاش', bucketBank: 'بنك', bucketCardsWallets: 'كروت ومحافظ', bucketInvestments: 'استثمارات',
+  bucketGold: 'ذهب', bucketOther: 'أصول أخرى', totalAssets: 'إجمالي الأصول',
+  liquid: 'سيولة متاحة', investedBucket: 'مستثمر', otherBucket: 'أخرى', liquidity: 'السيولة مقابل الاستثمار',
+  investmentsTotal: 'إجمالي الاستثمارات', manualValueNote: 'القيمة الحالية بتحدّثها بنفسك، مفيش أسعار بورصة لحظية.',
+  editAsset: 'تعديل الأصل', addAsset: 'إضافة أصل / استثمار', ofTotal: 'من إجمالي الأصول'
+});
+Object.assign(I18N.en, {
+  stocks: 'Stocks', fund: 'Investment fund', investedAmount: 'Invested amount (cost)',
+  currentValue: 'Current value', profitLoss: 'Profit / loss', allocation: 'Wealth allocation',
+  bucketCash: 'Cash', bucketBank: 'Bank', bucketCardsWallets: 'Cards & wallets', bucketInvestments: 'Investments',
+  bucketGold: 'Gold', bucketOther: 'Other assets', totalAssets: 'Total assets',
+  liquid: 'Liquid', investedBucket: 'Invested', otherBucket: 'Other', liquidity: 'Liquidity vs invested',
+  investmentsTotal: 'Total investments', manualValueNote: 'You update the current value yourself; no live market prices.',
+  editAsset: 'Edit asset', addAsset: 'Add asset / investment', ofTotal: 'of total assets'
+});
+function allocationHtml() {
+  const wa = wealthAllocation(state);
+  const inv = investmentSummary(state);
+  const labels = { cash: t('bucketCash'), bank: t('bucketBank'), cardsWallets: t('bucketCardsWallets'),
+    investments: t('bucketInvestments'), gold: t('bucketGold'), otherAssets: t('bucketOther') };
+  const colors = { cash: '#22c55e', bank: '#38bdf8', cardsWallets: '#a855f7', investments: '#2dd4bf', gold: '#f59e0b', otherAssets: '#94a3b8' };
+  const shown = wa.buckets.filter((x) => x.amount !== 0);
+  let h = '<h3>🥧 ' + esc(t('allocation')) + '</h3>';
+  if (!shown.length) return h + '<p class="muted">' + esc(t('emptyTitle')) + '</p>';
+  h += '<div class="alloc-bar" role="img" aria-label="' + esc(t('allocation')) + '">' + shown.map((x) =>
+    '<span style="width:' + Math.max(0, Math.min(100, x.pct)) + '%;background:' + colors[x.id] + '"></span>').join('') + '</div>';
+  h += shown.map((x) => '<div class="list-row"><div class="main"><span class="dot" style="background:' + colors[x.id] + ';display:inline-block"></span> <strong>' +
+    esc(labels[x.id]) + '</strong> <span class="muted small">' + Math.round(x.pct) + '٪ ' + esc(t('ofTotal')) + '</span></div>' +
+    '<strong>' + esc(F(x.amount)) + '</strong></div>').join('');
+  h += '<p><strong>' + esc(t('totalAssets')) + ': ' + esc(F(wa.totalAssets)) + '</strong>' +
+    (wa.liabilities ? ' · ' + esc(t('liabilities')) + ': <strong class="out">−' + esc(F(wa.liabilities)) + '</strong>' : '') +
+    ' · ' + esc(t('netWorth')) + ': <strong>' + esc(F(wa.netWorth)) + '</strong></p>';
+  const liq = wa.liquidity;
+  h += '<h3>💧 ' + esc(t('liquidity')) + '</h3><div class="kpi-row">' +
+    '<div class="stat"><div class="label muted">' + esc(t('liquid')) + '</div><div class="value">' + esc(F(liq.liquid)) + '</div></div>' +
+    '<div class="stat"><div class="label muted">' + esc(t('investedBucket')) + '</div><div class="value">' + esc(F(liq.invested)) + '</div></div>' +
+    '<div class="stat"><div class="label muted">' + esc(t('otherBucket')) + '</div><div class="value">' + esc(F(liq.other)) + '</div></div></div>';
+  if (inv.current || inv.invested != null) {
+    h += '<p>' + esc(t('investmentsTotal')) + ': <strong>' + esc(F(inv.current)) + '</strong>' +
+      (inv.pl != null ? ' · ' + esc(t('profitLoss')) + ': <strong class="' + (inv.pl >= 0 ? 'in' : 'out') + '">' +
+        (inv.pl >= 0 ? '+' : '−') + esc(F(Math.abs(inv.pl))) + (inv.pct != null ? ' (' + Math.round(inv.pct) + '٪)' : '') + '</strong>' : '') +
+      '</p><p class="muted small">' + esc(t('manualValueNote')) + '</p>';
+  }
+  return h;
+}
 function txRow(tx) {
   const c = catInfo(tx.category);
   const acc = state.accounts.find((a) => a.id === tx.accountId);
@@ -1019,8 +1146,8 @@ function viewTransactions() {
 }
 function viewAsk() {
   const presets = lang() === 'ar'
-    ? ['صرفت كام الشهر ده؟', 'أكتر تصنيف صرفت فيه؟', 'فاضل كام في ميزانية الأكل؟', 'دخلي الشهر ده كام؟', 'قارن بالشهر اللي فات', 'صافي ثروتي كام؟']
-    : ['How much did I spend this month?', 'What is my top category?', 'How much is left in my food budget?', 'What is my income this month?', 'Compare with last month', 'What is my net worth?'];
+    ? ['صرفت كام الشهر ده؟', 'أكتر تصنيف صرفت فيه؟', 'فاضل كام في ميزانية الأكل؟', 'دخلي الشهر ده كام؟', 'قارن بالشهر اللي فات', 'صافي ثروتي كام؟', 'استثماراتي كام؟', 'توزيع فلوسي إيه؟']
+    : ['How much did I spend this month?', 'What is my top category?', 'How much is left in my food budget?', 'What is my income this month?', 'Compare with last month', 'What is my net worth?', 'How are my investments?', 'Show my allocation'];
   let h = '<section class="card"><h2>🤖 ' + esc(t('askTitle')) + '</h2><p class="muted">' + esc(t('askHint')) + '</p>' +
     '<div class="chips">' + presets.map((p) => '<button class="chip" data-action="ask-preset" data-q="' + esc(p) + '">' + esc(p) + '</button>').join('') + '</div>' +
     '<form id="ask-form" class="row"><input type="text" id="ask-input" style="flex:1" placeholder="' + esc(t('askPlaceholder')) + '" aria-label="' + esc(t('askTitle')) + '">' +
@@ -1078,6 +1205,7 @@ function viewPlan() {
       (r.paid ? '' : '<button class="btn small-btn" data-action="pay-recurring" data-id="' + esc(r.id) + '">' + esc(t('markPaid')) + '</button>') +
       '<button class="icon-btn" data-action="del-recurring" data-id="' + esc(r.id) + '" aria-label="' + esc(t('del')) + '">🗑️</button></div>').join('')
       : '<p class="muted">' + esc(t('emptyTitle')) + '</p>') + '</section>';
+  h += '<section class="card">' + allocationHtml() + '</section>';
   const dt = debtTotals(state);
   const debtRow = (d) => {
     const rem = debtRemaining(d);
@@ -1128,15 +1256,23 @@ function viewMore() {
     '<div class="kpi-row"><div class="stat"><div class="label muted">' + esc(t('totalBalance')) + '</div><div class="value">' + esc(F(nw.accounts)) + '</div></div>' +
     '<div class="stat"><div class="label muted">' + esc(t('assets')) + '</div><div class="value">' + esc(F(nw.assets)) + '</div></div>' +
     '<div class="stat"><div class="label muted">' + esc(t('liabilities')) + '</div><div class="value">' + esc(F(nw.liabilities)) + '</div></div></div>' +
+    allocationHtml() +
     '<h3>' + esc(t('assets')) + '</h3>' +
     (state.assets.length ? state.assets.map((a) => {
-      const v = a.kind === 'gold' ? a.grams * a.pricePerGram : a.value;
-      return '<div class="list-row"><div class="main"><strong>' + esc(a.name) + '</strong><div class="muted small">' +
-        esc(a.kind === 'gold' ? t('gold') + ' · ' + a.grams + ' × ' + F(a.pricePerGram, a.currency) : t(a.kind === 'certificate' ? 'certificate' : 'otherAsset')) +
+      const v = assetCurrentValue(a);
+      const pl = assetProfitLoss(a);
+      const kindInfo = ASSET_KINDS[a.kind] || ASSET_KINDS.other;
+      const detail = a.kind === 'gold'
+        ? t('gold') + ' · ' + a.grams + ' × ' + F(a.pricePerGram, a.currency)
+        : kindInfo[lang()] + (pl ? ' · ' + t('investedAmount') + ' ' + F(pl.invested, a.currency) : '');
+      return '<div class="list-row"><div class="main"><strong>' + esc(kindInfo.icon) + ' ' + esc(a.name) + '</strong><div class="muted small">' +
+        esc(detail) +
+        (pl ? ' · <span class="' + (pl.pl >= 0 ? 'in' : 'out') + '">' + esc(t('profitLoss')) + ' ' + (pl.pl >= 0 ? '+' : '−') + esc(F(Math.abs(pl.pl), a.currency)) + (pl.pct != null ? ' (' + Math.round(pl.pct) + '٪)' : '') + '</span>' : '') +
         '</div></div><strong>' + esc(F(v, a.currency)) + '</strong>' +
+        '<button class="icon-btn" data-action="edit-asset" data-id="' + esc(a.id) + '" aria-label="' + esc(t('edit')) + '">✏️</button>' +
         '<button class="icon-btn" data-action="del-asset" data-id="' + esc(a.id) + '" aria-label="' + esc(t('del')) + '">🗑️</button></div>';
     }).join('') : '<p class="muted">' + esc(t('emptyTitle')) + '</p>') +
-    '<button class="btn secondary small-btn" data-action="add-asset">' + esc(t('add')) + ' · ' + esc(t('assets')) + '</button>' +
+    '<button class="btn secondary small-btn" data-action="add-asset">' + esc(t('addAsset')) + '</button>' +
     '<h3>' + esc(t('liabilities')) + '</h3>' +
     (state.liabilities.length ? state.liabilities.map((l) =>
       '<div class="list-row"><div class="main"><strong>' + esc(l.name) + '</strong><div class="muted small">' +
@@ -1758,14 +1894,28 @@ document.addEventListener('click', async (e) => {
       save(); closeModal(); render();
     });
   }
-  else if (action === 'add-asset') simpleForm(t('assets'), [
-    { id: 'name', label: t('name'), required: true, full: true },
-    { id: 'kind', label: t('type'), options: [{ id: 'gold', name: t('gold') }, { id: 'certificate', name: t('certificate') }, { id: 'other', name: t('otherAsset') }], value: 'gold' },
-    { id: 'grams', label: t('grams'), type: 'number', min: 0, step: 'any', value: 0 },
-    { id: 'pricePerGram', label: t('pricePerGram'), type: 'number', min: 0, step: 'any', value: 0 },
-    { id: 'value', label: t('value'), type: 'number', min: 0, step: 'any', value: 0 },
-    { id: 'currency', label: t('currency'), options: CURRENCIES, value: state.settings.currency, labelFn: (c) => c }
-  ], (v) => { state.assets.push({ id: uid(), name: v.name.slice(0, 80), kind: v.kind, grams: Math.abs(Number(v.grams) || 0), pricePerGram: Math.abs(Number(v.pricePerGram) || 0), value: Math.abs(Number(v.value) || 0), currency: v.currency }); save(); closeModal(); render(); });
+  else if (action === 'add-asset' || action === 'edit-asset') {
+    const asset = state.assets.find((x) => x.id === id) ||
+      { name: '', kind: 'stocks', grams: 0, pricePerGram: 0, investedAmount: '', currentValue: 0, currency: state.settings.currency };
+    simpleForm(action === 'edit-asset' ? t('editAsset') : t('addAsset'), [
+      { id: 'name', label: t('name'), required: true, full: true, value: asset.name },
+      { id: 'kind', label: t('type'), options: Object.keys(ASSET_KINDS).map((k) => ({ id: k, name: ASSET_KINDS[k].icon + ' ' + ASSET_KINDS[k][lang()] })), value: asset.kind },
+      { id: 'investedAmount', label: t('investedAmount'), type: 'number', min: 0, step: 'any', value: asset.investedAmount == null ? '' : asset.investedAmount },
+      { id: 'currentValue', label: t('currentValue'), type: 'number', min: 0, step: 'any', value: assetCurrentValue(asset) },
+      { id: 'grams', label: t('grams') + ' (' + t('gold') + ')', type: 'number', min: 0, step: 'any', value: asset.grams || 0 },
+      { id: 'pricePerGram', label: t('pricePerGram'), type: 'number', min: 0, step: 'any', value: asset.pricePerGram || 0 },
+      { id: 'currency', label: t('currency'), options: CURRENCIES, value: asset.currency, labelFn: (c) => c }
+    ], (v) => {
+      const currentValue = Math.abs(Number(v.currentValue) || 0);
+      const rec = { id: asset.id || uid(), name: v.name.slice(0, 80), kind: ASSET_KINDS[v.kind] ? v.kind : 'other',
+        grams: Math.abs(Number(v.grams) || 0), pricePerGram: Math.abs(Number(v.pricePerGram) || 0),
+        investedAmount: v.investedAmount === '' || v.investedAmount == null ? null : Math.abs(Number(v.investedAmount) || 0),
+        currentValue, value: currentValue, currency: v.currency };
+      const i = state.assets.findIndex((x) => x.id === rec.id);
+      if (i >= 0) state.assets[i] = rec; else state.assets.push(rec);
+      save(); closeModal(); render();
+    });
+  }
   else if (action === 'del-asset') confirmDialog(t('confirmDelete'), t('yesDelete'), () => { state.assets = state.assets.filter((x) => x.id !== id); save(); render(); });
   else if (action === 'add-liability') simpleForm(t('liabilities'), [
     { id: 'name', label: t('name'), required: true, full: true },
