@@ -475,8 +475,24 @@ function csvCell(v) {
   if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
   return '"' + s.replace(/"/g, '""') + '"';
 }
+
+/* ---------- PWA install helpers (pure, unit-tested) ---------- */
+function installPlatform(ua, maxTouchPoints) {
+  const u = String(ua || '');
+  if (/FBAN|FBAV|Instagram|Line\//i.test(u)) return 'inapp';
+  if (/iPhone|iPad|iPod/i.test(u) || (/Macintosh/i.test(u) && (maxTouchPoints || 0) > 1)) return 'ios';
+  if (/Android/i.test(u)) return 'android';
+  return 'desktop';
+}
+function isStandaloneDisplay(mediaMatches, navigatorStandalone) {
+  return !!mediaMatches || navigatorStandalone === true;
+}
+function installSnoozed(snoozeUntil, now) {
+  const until = Number(snoozeUntil) || 0;
+  return until > (now == null ? Date.now() : now);
+}
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { parseVoiceText, parseSms, answerQuestion, normalizeArabic, extractAmount, guessCategory, periodRange, prevPeriodRange, csvCell, netWorth, accountBalance, convert, sumTx, budgetState, monthComparison, goalPlan, debtRemaining, debtTotals, recurringStatus, categoriesFor, deleteCategory, catLabel, todayISO, CATEGORIES, PAYMENT_METHODS };
+  module.exports = { parseVoiceText, parseSms, answerQuestion, normalizeArabic, extractAmount, guessCategory, periodRange, prevPeriodRange, csvCell, netWorth, accountBalance, convert, sumTx, budgetState, monthComparison, goalPlan, debtRemaining, debtTotals, recurringStatus, categoriesFor, deleteCategory, catLabel, todayISO, installPlatform, isStandaloneDisplay, installSnoozed, CATEGORIES, PAYMENT_METHODS };
 }
 
 /* ---------- browser app ---------- */
@@ -735,6 +751,33 @@ Object.assign(I18N.en, {
   ratesEgp: 'Exchange rates: 1 unit = how many EGP? (manual)', addDebt: 'Add debt', editCategory: 'Edit category'
 });
 
+Object.assign(I18N.ar, {
+  installTitle: '📲 ثبّت حسابك على موبايلك',
+  installHint: 'ثبّته على الشاشة الرئيسية ويفتح زي تطبيق، أسرع ومن غير ما تدور على الرابط كل مرة. بيشتغل أوفلاين بعد أول تحميل.',
+  installBtn: 'ثبّت التطبيق', installDismiss: 'مش دلوقتي',
+  installDone: 'اتثبّت حسابك ✅ هتلاقيه على الشاشة الرئيسية',
+  installHelpTitle: 'تثبيت حسابك على جهازك',
+  installIos: 'افتح الرابط ده في Safari على الآيفون.\nاضغط زرار المشاركة ⬆️ تحت الشاشة.\nاختار «إضافة إلى الشاشة الرئيسية».\nاضغط «إضافة» وهيظهر حسابك كتطبيق.',
+  installAndroid: 'افتح الرابط ده في Chrome على موبايلك.\nاضغط ⋮ فوق الشاشة.\nاختار «تثبيت التطبيق» أو «الإضافة إلى الشاشة الرئيسية».\nأكّد التثبيت وهيظهر حسابك كتطبيق.',
+  installDesktop: 'افتح الرابط ده في Chrome على الكمبيوتر.\nاضغط أيقونة التثبيت ⊕ في شريط العنوان.\nأو من قائمة ⋮ اختار «تثبيت حسابك».\nأكّد وهيتفتح كتطبيق مستقل.',
+  installInApp: 'انت فاتح من متصفح فيسبوك/إنستجرام، والتثبيت مش بيشتغل منه.\nانسخ الرابط اللي تحت وافتحه في Chrome (أندرويد) أو Safari (آيفون).\nبعد ما يفتح هناك، اضغط «ثبّت التطبيق» وهيتثبّت على موبايلك.',
+  copyLink: 'انسخ الرابط', linkCopied: 'اتنسخ الرابط ✅ الصقه في Chrome أو Safari',
+  copyFail: 'معرفناش ننسخ تلقائيًا، انسخ الرابط ده بنفسك:'
+});
+Object.assign(I18N.en, {
+  installTitle: '📲 Install Hesabak on your phone',
+  installHint: 'Add it to your home screen and open it like an app — faster, no hunting for the link. Works offline after the first load.',
+  installBtn: 'Install app', installDismiss: 'Not now',
+  installDone: 'Hesabak installed ✅ Find it on your home screen',
+  installHelpTitle: 'Install Hesabak on your device',
+  installIos: 'Open this link in Safari on your iPhone.\nTap the Share button ⬆️ at the bottom.\nChoose “Add to Home Screen”.\nTap “Add” and Hesabak appears as an app.',
+  installAndroid: 'Open this link in Chrome on your phone.\nTap ⋮ at the top.\nChoose “Install app” or “Add to Home screen”.\nConfirm and Hesabak appears as an app.',
+  installDesktop: 'Open this link in Chrome on your computer.\nClick the install icon ⊕ in the address bar.\nOr from the ⋮ menu choose “Install Hesabak”.\nConfirm and it opens as a standalone app.',
+  installInApp: 'You are in the Facebook/Instagram browser, where installing does not work.\nCopy the link below and open it in Chrome (Android) or Safari (iPhone).\nOnce it opens there, tap “Install app” to add it to your phone.',
+  copyLink: 'Copy link', linkCopied: 'Link copied ✅ Paste it in Chrome or Safari',
+  copyFail: 'Could not copy automatically; copy this link yourself:'
+});
+
 function txRow(tx) {
   const c = catInfo(tx.category);
   const acc = state.accounts.find((a) => a.id === tx.accountId);
@@ -798,6 +841,81 @@ function compareChip(cmp, invert) {
     Math.abs(Math.round(cmp.pct)) + '٪ (' + esc(F(Math.abs(cmp.diff))) + ') ' +
     esc(up ? t('moreThanLast') : t('lessThanLast')) + '</span>';
 }
+
+/* ---------- PWA install UI ---------- */
+let deferredInstallPrompt = null;
+let installAccepted = false;
+function isStandalone() {
+  const media = typeof window !== 'undefined' && window.matchMedia
+    ? window.matchMedia('(display-mode: standalone)').matches : false;
+  return isStandaloneDisplay(media, typeof navigator !== 'undefined' ? navigator.standalone : false);
+}
+function installCardHtml(context) {
+  if (isStandalone() || installAccepted) return '';
+  if (context === 'home') {
+    let snooze = 0;
+    try { snooze = Number(localStorage.getItem('ft.installSnoozeUntil')) || 0; } catch (e) { /* storage unavailable */ }
+    if (installSnoozed(snooze)) return '';
+  }
+  return '<section class="card install-card"><div class="row">' +
+    '<img class="install-ic" src="icon-192.png" alt="">' +
+    '<div style="flex:1;min-width:0"><h2 style="margin:0">' + esc(t('installTitle')) + '</h2>' +
+    '<p class="muted small" style="margin:4px 0 0">' + esc(t('installHint')) + '</p></div></div>' +
+    '<div class="row" style="margin-top:12px"><button class="btn" style="flex:1" data-action="install-app">' + esc(t('installBtn')) + '</button>' +
+    (context === 'home'
+      ? '<button class="btn ghost" data-action="install-dismiss">' + esc(t('installDismiss')) + '</button>' : '') +
+    '</div></section>';
+}
+function openInstallHelp() {
+  const platform = installPlatform(navigator.userAgent, navigator.maxTouchPoints);
+  const key = platform === 'ios' ? 'installIos' : platform === 'android' ? 'installAndroid'
+    : platform === 'inapp' ? 'installInApp' : 'installDesktop';
+  const steps = t(key).split('\n').map((line) => '<li>' + esc(line) + '</li>').join('');
+  openModal('<h2>' + esc(t('installHelpTitle')) + '</h2>' +
+    '<ol class="install-steps">' + steps + '</ol>' +
+    '<label for="install-link">' + esc(t('copyLink')) + '</label>' +
+    '<input type="text" id="install-link" readonly value="' + esc(location.href) + '">' +
+    '<div class="row" style="margin-top:14px"><button class="btn" style="flex:1" data-action="install-copy">' + esc(t('copyLink')) + '</button>' +
+    '<button class="btn secondary" data-action="close-modal">' + esc(t('cancel')) + '</button></div>');
+}
+async function installApp() {
+  if (deferredInstallPrompt) {
+    const promptEvent = deferredInstallPrompt;
+    deferredInstallPrompt = null;
+    try {
+      promptEvent.prompt();
+      const choice = await promptEvent.userChoice;
+      if (choice && choice.outcome === 'accepted') { installAccepted = true; render(); }
+      else openInstallHelp();
+    } catch (e) { openInstallHelp(); }
+    return;
+  }
+  openInstallHelp();
+}
+async function copyInstallLink() {
+  const link = location.href;
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) await navigator.clipboard.writeText(link);
+    else throw new Error('no clipboard');
+    toast(t('linkCopied'));
+  } catch (e) {
+    const input = document.getElementById('install-link');
+    if (input) { input.focus(); input.select(); }
+    toast(t('copyFail'));
+  }
+}
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  deferredInstallPrompt = e;
+  if (state && !locked && localStorage.getItem('ft.seen')) render();
+});
+window.addEventListener('appinstalled', () => {
+  deferredInstallPrompt = null;
+  installAccepted = true;
+  toast(t('installDone'));
+  if (state && !locked && localStorage.getItem('ft.seen')) render();
+});
+
 function viewHome() {
   const range = periodRange(todayISO(), state.settings.monthStartDay);
   const income = sumTx(state, range, 'income'), spent = sumTx(state, range, 'expense');
@@ -821,6 +939,7 @@ function viewHome() {
     '<div class="stat"><div class="label">' + esc(t('savingsRate')) + '</div><div class="value">' + rate + '٪</div></div>' +
     '</div><p class="muted small" style="margin:10px 0 0">' + esc(t('vsLastMonth')) + ': ' +
     esc(t('monthIncome')) + ' ' + esc(F(cmp.income.previous)) + ' · ' + esc(t('monthExpense')) + ' ' + esc(F(cmp.expense.previous)) + '</p></section>';
+  h += installCardHtml('home');
   h += '<section class="card quick-card"><div class="row"><div style="flex:1"><h2 style="margin:0">⚡ ' + esc(t('quickAdd')) + '</h2>' +
     '<p class="muted small" style="margin:4px 0 0">' + esc(t('quickHint')) + '</p></div>' +
     '<button class="quick-plus" data-action="quick-add" aria-label="' + esc(t('quickAdd')) + '">＋</button></div>' +
@@ -1032,6 +1151,7 @@ function settingsHtml() {
   h += '<div class="notice">' + (authUser
     ? '☁️ ' + esc(t('signedInAs')) + ' <strong>' + esc(authUser.email || '') + '</strong>'
     : '👤 ' + esc(t('guestMode'))) + '</div>';
+  h += installCardHtml('settings');
   h += '<div class="row" style="margin-top:12px">' +
     (authUser
       ? '<button class="btn secondary" data-action="sign-out">' + esc(t('signOut')) + '</button>' +
@@ -1469,6 +1589,12 @@ document.addEventListener('click', async (e) => {
   else if (action === 'toggle-lang') { state.settings.lang = lang() === 'ar' ? 'en' : 'ar'; save(); render(); }
   else if (action === 'toggle-theme') { state.settings.theme = state.settings.theme === 'dark' ? 'light' : 'dark'; save(); render(); }
   else if (action === 'voice') startVoice();
+  else if (action === 'install-app') installApp();
+  else if (action === 'install-copy') copyInstallLink();
+  else if (action === 'install-dismiss') {
+    try { localStorage.setItem('ft.installSnoozeUntil', String(Date.now() + 14 * 24 * 60 * 60 * 1000)); } catch (e) { /* storage unavailable */ }
+    render();
+  }
   else if (action === 'demo') loadDemo();
   else if (action === 'add-tx') txForm(null, false);
   else if (action === 'quick-add') quickForm(el.dataset.type);

@@ -165,3 +165,10 @@ strong.in{color:var(--accent)}strong.out{color:var(--danger)}
 @media(max-width:430px){.big-num{font-size:1.8rem}.hero .stat .value{font-size:1.25rem}}
 html[data-theme="light"] .btn{background:linear-gradient(135deg,#0F766E,#115E59)}
 html[data-theme="light"] .btn.out-btn{background:linear-gradient(135deg,#DC2626,#991B1B)}
+
+/* PWA install card */
+.install-card{border-color:var(--accent);background:linear-gradient(135deg,var(--surface),var(--surface2))}
+.card .install-card{box-shadow:none;margin:14px 0}
+.install-ic{width:52px;height:52px;border-radius:14px;flex:0 0 auto}
+.install-steps{margin:10px 0;padding-inline-start:22px;line-height:1.9}
+.install-steps li{margin:4px 0}
