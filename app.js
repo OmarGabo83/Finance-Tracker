@@ -1662,7 +1662,7 @@ document.addEventListener('click', async (e) => {
       const ctx = await loadFirebase();
       try { await ctx.signInWithPopup(ctx.auth, new ctx.GoogleAuthProvider()); }
       catch (err) {
-        if (err && (err.code === 'auth/popup-blocked' || err.code === 'auth/cancelled-popup-request')) {
+        if (err && (err.code === 'auth/popup-blocked' || err.code === 'auth/cancelled-popup-request' || err.code === 'auth/internal-error')) {
           await ctx.signInWithRedirect(ctx.auth, new ctx.GoogleAuthProvider());
         } else throw err;
       }

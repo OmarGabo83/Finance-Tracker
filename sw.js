@@ -1,4 +1,4 @@
-const CACHE = 'finance-tracker-v5';
+const CACHE = 'finance-tracker-v6';
 const ASSETS = ['./', 'index.html', 'styles.css', 'app.js', 'manifest.webmanifest', 'icon.svg', 'firebase-config.js'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
