@@ -8,14 +8,17 @@ const CURRENCY_NAMES = {
 const DEFAULT_RATES = { EGP: 1, SAR: 13, AED: 13.3, USD: 49, EUR: 53, KWD: 159 };
 const CATEGORIES = {
   expense: [
-    { id: 'food', ar: 'أكل وشرب', en: 'Food & Drink', icon: '🍔', color: '#f97316' },
+    { id: 'rent', ar: 'إيجار', en: 'Rent', icon: '🔑', color: '#a855f7' },
+    { id: 'food', ar: 'أكل', en: 'Food', icon: '🍔', color: '#f97316' },
     { id: 'transport', ar: 'مواصلات', en: 'Transport', icon: '🚗', color: '#0ea5e9' },
-    { id: 'housing', ar: 'سكن وفواتير', en: 'Housing & Bills', icon: '🏠', color: '#8b5cf6' },
+    { id: 'bills', ar: 'فواتير', en: 'Bills', icon: '🧾', color: '#64748b' },
+    { id: 'housing', ar: 'سكن', en: 'Housing', icon: '🏠', color: '#8b5cf6' },
     { id: 'shopping', ar: 'تسوق', en: 'Shopping', icon: '🛍️', color: '#ec4899' },
     { id: 'health', ar: 'صحة', en: 'Health', icon: '💊', color: '#ef4444' },
     { id: 'education', ar: 'تعليم', en: 'Education', icon: '🎓', color: '#14b8a6' },
     { id: 'entertainment', ar: 'ترفيه', en: 'Entertainment', icon: '🎬', color: '#f59e0b' },
     { id: 'subscriptions', ar: 'اشتراكات', en: 'Subscriptions', icon: '🔁', color: '#6366f1' },
+    { id: 'savings', ar: 'ادخار', en: 'Savings', icon: '🐷', color: '#22c55e' },
     { id: 'other', ar: 'أخرى', en: 'Other', icon: '📦', color: '#94a3b8' }
   ],
   income: [
@@ -24,6 +27,10 @@ const CATEGORIES = {
     { id: 'investment', ar: 'استثمار', en: 'Investment', icon: '📈', color: '#f59e0b' },
     { id: 'other_income', ar: 'أخرى', en: 'Other', icon: '💰', color: '#94a3b8' }
   ]
+};
+const PAYMENT_METHODS = {
+  cash: { ar: 'كاش', en: 'Cash', icon: '💵' }, card: { ar: 'كارت بنكي', en: 'Bank card', icon: '💳' },
+  wallet: { ar: 'محفظة موبايل', en: 'Mobile wallet', icon: '📱' }, instapay: { ar: 'InstaPay', en: 'InstaPay', icon: '⚡' }
 };
 const ACCOUNT_TYPES = {
   cash: { ar: 'كاش', en: 'Cash', icon: '💵' }, bank: { ar: 'بنك', en: 'Bank', icon: '🏦' },
@@ -122,9 +129,12 @@ function normalizeArabic(s) {
     .replace(/[ً-ٰٟ]/g, '').replace(/\s+/g, ' ').trim();
 }
 const CATEGORY_KEYWORDS = [
+  ['rent', ['ايجار', 'إيجار', 'rent']],
+  ['bills', ['كهربا', 'كهرباء', 'مياه', 'فاتوره', 'فاتورة', 'فواتير', 'انترنت', 'إنترنت', 'bill', 'electricity', 'internet']],
+  ['savings', ['ادخار', 'حوشت', 'وفّرت', 'وفرت', 'savings', 'saved']],
   ['food', ['ستاربكس', 'starbucks', 'قهوه', 'قهوة', 'كافيه', 'مطعم', 'اكل', 'أكل', 'بيتزا', 'برجر', 'فطار', 'غدا', 'عشا', 'سوبر ماركت', 'بقاله', 'restaurant', 'coffee', 'food', 'pizza', 'burger', 'groceries', 'cafe']],
   ['transport', ['مواصلات', 'اوبر', 'أوبر', 'كريم', 'uber', 'careem', 'بنزين', 'تاكسي', 'مترو', 'اتوبيس', 'أوتوبيس', 'transport', 'taxi', 'fuel', 'gas']],
-  ['housing', ['ايجار', 'إيجار', 'كهربا', 'كهرباء', 'مياه', 'ميه', 'غاز', 'انترنت', 'إنترنت', 'فواتير', 'فاتوره', 'rent', 'electricity', 'water bill', 'internet']],
+  ['housing', ['سكن', 'صيانة البيت', 'housing', 'home maintenance']],
   ['shopping', ['تسوق', 'كارفور', 'carrefour', 'امازون', 'amazon', 'ملابس', 'هدوم', 'shopping', 'clothes', 'mall', 'مول']],
   ['health', ['صيدليه', 'صيدلية', 'دكتور', 'مستشفى', 'علاج', 'pharmacy', 'doctor', 'hospital', 'clinic']],
   ['education', ['كورس', 'تعليم', 'مدرسه', 'جامعه', 'كتاب', 'course', 'education', 'school', 'book', 'udemy']],
@@ -244,11 +254,10 @@ function prevPeriodRange(dateISO, monthStartDay) {
   return periodRange(todayISO(before), monthStartDay);
 }
 function convert(amount, currency, state) {
-  const base = state.settings.currency;
-  if (currency === base) return amount;
-  const rates = state.settings.rates || DEFAULT_RATES;
-  const rFrom = rates[currency] || 1, rBase = rates[base] || 1;
-  return amount * rFrom / rBase;
+  // All totals are shown in EGP; rates are EGP per 1 unit of the currency.
+  if (!currency || currency === 'EGP') return amount;
+  const rates = (state.settings && state.settings.rates) || DEFAULT_RATES;
+  return amount * (rates[currency] || 1);
 }
 function txInPeriod(tx, range) { return tx.date >= range.start && tx.date <= range.end; }
 function sumTx(state, range, type) {
@@ -288,6 +297,80 @@ function netWorth(state) {
   const liabilities = (state.liabilities || []).reduce((s, l) => s + convert(l.remaining || 0, l.currency || state.settings.currency, state), 0);
   return { accounts, assets, liabilities, total: accounts + assets - liabilities };
 }
+function budgetState(used, budget) {
+  if (!budget || budget <= 0) return { pct: 0, state: 'none', remaining: null };
+  const pct = used / budget * 100;
+  return { pct, state: used > budget ? 'over' : pct >= 80 ? 'warn' : 'ok', remaining: budget - used };
+}
+function monthComparison(state, nowISO) {
+  const cur = periodRange(nowISO || todayISO(), state.settings.monthStartDay);
+  const prev = prevPeriodRange(nowISO || todayISO(), state.settings.monthStartDay);
+  const one = (type) => {
+    const current = sumTx(state, cur, type), previous = sumTx(state, prev, type);
+    const diff = current - previous;
+    return { current, previous, diff, pct: previous !== 0 ? diff / Math.abs(previous) * 100 : null };
+  };
+  const income = one('income'), expense = one('expense');
+  const netCur = income.current - expense.current, netPrev = income.previous - expense.previous;
+  return { income, expense, net: { current: netCur, previous: netPrev, diff: netCur - netPrev,
+    pct: netPrev !== 0 ? (netCur - netPrev) / Math.abs(netPrev) * 100 : null } };
+}
+function goalPlan(goal, nowISO) {
+  const remaining = Math.max(0, (goal.target || 0) - (goal.saved || 0));
+  const pct = goal.target > 0 ? Math.min(100, (goal.saved || 0) / goal.target * 100) : 0;
+  if (remaining <= 0) return { remaining: 0, pct: 100, monthsLeft: 0, monthly: 0, status: 'reached' };
+  if (!goal.deadline) return { remaining, pct, monthsLeft: null, monthly: null, status: 'no-deadline' };
+  const now = new Date((nowISO || todayISO()) + 'T12:00:00');
+  const end = new Date(goal.deadline + 'T12:00:00');
+  const days = Math.round((end - now) / 86400000);
+  if (days < 0) return { remaining, pct, monthsLeft: 0, monthly: remaining, status: 'overdue' };
+  const monthsLeft = Math.max(1, Math.ceil(days / 30.44));
+  return { remaining, pct, monthsLeft, monthly: remaining / monthsLeft, status: 'active' };
+}
+function debtRemaining(d) { return Math.max(0, (d.amount || 0) - (d.paidAmount || 0)); }
+function debtTotals(state) {
+  let owe = 0, owed = 0;
+  for (const d of state.debts || []) {
+    const v = convert(debtRemaining(d), d.currency || 'EGP', state);
+    if (d.direction === 'owed') owed += v; else owe += v;
+  }
+  return { owe, owed, net: owed - owe };
+}
+function recurringStatus(r, nowISO) {
+  const now = new Date((nowISO || todayISO()) + 'T12:00:00');
+  const period = todayISO(now).slice(0, 7);
+  const paid = r.lastPaidPeriod === period;
+  const dueIn = (y, m) => new Date(y, m, Math.min(r.dueDay, new Date(y, m + 1, 0).getDate()));
+  let due = dueIn(now.getFullYear(), now.getMonth());
+  if (paid) due = dueIn(now.getFullYear(), now.getMonth() + 1);
+  const daysUntil = Math.round((due - new Date(todayISO(now) + 'T12:00:00')) / 86400000);
+  return { paid, dueDate: todayISO(due), daysUntil, remind: !paid && daysUntil <= 3 };
+}
+function categoriesFor(state, type) {
+  const hidden = new Set(state.hiddenCategories || []);
+  const edits = state.categoryEdits || {};
+  const base = (CATEGORIES[type] || []).filter((c) => !hidden.has(c.id))
+    .map((c) => edits[c.id] ? Object.assign({}, c, { ar: edits[c.id], en: edits[c.id] }) : c);
+  const custom = ((state.customCategories || {})[type] || [])
+    .map((c) => ({ id: c.id, ar: c.name, en: c.name, icon: '🏷️', color: '#94a3b8', custom: true }));
+  return base.concat(custom);
+}
+function deleteCategory(state, type, catId) {
+  // Safe behavior: transactions/budgets/recurring move to أخرى; built-ins are hidden, customs removed.
+  const fallback = type === 'income' ? 'other_income' : 'other';
+  if (catId === fallback) return false;
+  state.transactions.forEach((tx) => { if (tx.category === catId) tx.category = fallback; });
+  state.recurring.forEach((r) => { if (r.category === catId) r.category = fallback; });
+  if (state.budgets && state.budgets[catId] != null) {
+    state.budgets[fallback] = (state.budgets[fallback] || 0) + state.budgets[catId];
+    delete state.budgets[catId];
+  }
+  const custom = (state.customCategories || {})[type] || [];
+  if (custom.some((c) => c.id === catId)) state.customCategories[type] = custom.filter((c) => c.id !== catId);
+  else { state.hiddenCategories = state.hiddenCategories || []; if (!state.hiddenCategories.includes(catId)) state.hiddenCategories.push(catId); }
+  if (state.categoryEdits) delete state.categoryEdits[catId];
+  return true;
+}
 function fmt(amount, currency, lang) {
   const n = Math.round((amount + Number.EPSILON) * 100) / 100;
   const s = n.toLocaleString(lang === 'ar' ? 'ar-EG' : 'en-US', { maximumFractionDigits: 2 });
@@ -295,13 +378,19 @@ function fmt(amount, currency, lang) {
   return s + ' ' + name;
 }
 function catLabel(state, catId, lang) {
+  if (state.categoryEdits && state.categoryEdits[catId]) return state.categoryEdits[catId];
+  const custom = ((state.customCategories || {}).expense || []).concat((state.customCategories || {}).income || [])
+    .find((x) => x.id === catId);
+  if (custom) return custom.name;
   for (const list of [CATEGORIES.expense, CATEGORIES.income]) {
     const c = list.find((x) => x.id === catId);
     if (c) return c[lang] || c.ar;
   }
-  const custom = ((state.customCategories || {}).expense || []).concat((state.customCategories || {}).income || [])
-    .find((x) => x.id === catId);
-  return custom ? custom.name : catId;
+  return catId;
+}
+function methodLabel(method, lang) {
+  const m = PAYMENT_METHODS[method] || PAYMENT_METHODS.cash;
+  return m[lang] || m.ar;
 }
 function answerQuestion(question, state, nowISO) {
   const q = normalizeArabic(question);
@@ -387,7 +476,7 @@ function csvCell(v) {
   return '"' + s.replace(/"/g, '""') + '"';
 }
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { parseVoiceText, parseSms, answerQuestion, normalizeArabic, extractAmount, guessCategory, periodRange, csvCell, netWorth, accountBalance };
+  module.exports = { parseVoiceText, parseSms, answerQuestion, normalizeArabic, extractAmount, guessCategory, periodRange, prevPeriodRange, csvCell, netWorth, accountBalance, convert, sumTx, budgetState, monthComparison, goalPlan, debtRemaining, debtTotals, recurringStatus, categoriesFor, deleteCategory, catLabel, todayISO, CATEGORIES, PAYMENT_METHODS };
 }
 
 /* ---------- browser app ---------- */
@@ -399,7 +488,7 @@ const GUEST_KEY = 'ft.guest.v1';
 const LOCK_KEY = 'ft.lock.v1';
 let state = null;
 let view = 'home';
-let txFilter = { q: '', type: 'all', category: 'all', account: 'all', month: '' };
+let txFilter = { q: '', type: 'all', category: 'all', account: 'all', month: '', method: 'all', from: '', to: '' };
 let askAnswer = null;
 let authUser = null;          // {uid,email} when signed in
 let firebaseCtx = null;       // loaded SDK handles
@@ -412,8 +501,8 @@ function defaultState() {
     version: 1,
     settings: { lang: 'ar', theme: 'dark', currency: 'EGP', monthStartDay: 1, rates: Object.assign({}, DEFAULT_RATES), autoLockMin: 5, lockEnabled: false },
     accounts: [{ id: 'cash', name: 'كاش', type: 'cash', currency: 'EGP', opening: 0 }],
-    transactions: [], budgets: {}, goals: [], recurring: [], assets: [], liabilities: [],
-    customCategories: { expense: [], income: [] }
+    transactions: [], budgets: {}, goals: [], recurring: [], assets: [], liabilities: [], debts: [],
+    customCategories: { expense: [], income: [] }, categoryEdits: {}, hiddenCategories: []
   };
 }
 function sanitizeState(raw) {
@@ -426,7 +515,7 @@ function sanitizeState(raw) {
     const st = raw.settings;
     s.settings.lang = st.lang === 'en' ? 'en' : 'ar';
     s.settings.theme = st.theme === 'light' ? 'light' : 'dark';
-    s.settings.currency = CURRENCIES.includes(st.currency) ? st.currency : 'EGP';
+    s.settings.currency = 'EGP'; // totals always in EGP
     s.settings.monthStartDay = Math.min(28, Math.max(1, parseInt(st.monthStartDay, 10) || 1));
     s.settings.autoLockMin = Math.min(120, Math.max(0, parseInt(st.autoLockMin, 10) || 0));
     s.settings.lockEnabled = st.lockEnabled === true;
@@ -449,17 +538,19 @@ function sanitizeState(raw) {
     category: str(t.category, 60) || 'other',
     merchant: str(t.merchant, 80), note: str(t.note, 200),
     date: /^\d{4}-\d{2}-\d{2}$/.test(t.date) ? t.date : todayISO(),
+    paymentMethod: PAYMENT_METHODS[t.paymentMethod] ? t.paymentMethod : 'cash',
     accountId: accIds.has(t.accountId) ? t.accountId : s.accounts[0].id,
     toAccountId: accIds.has(t.toAccountId) ? t.toAccountId : '',
     toAmount: t.toAmount != null ? Math.abs(num(t.toAmount)) : null,
-    source: ['voice', 'sms', 'manual', 'recurring', 'demo'].includes(t.source) ? t.source : 'manual'
+    source: ['voice', 'sms', 'manual', 'recurring', 'demo', 'debt', 'quick'].includes(t.source) ? t.source : 'manual'
   }));
   if (raw.budgets && typeof raw.budgets === 'object') for (const [k, v] of Object.entries(raw.budgets).slice(0, 100)) {
     const n = Number(v); if (isFinite(n) && n > 0 && n <= 1e9) s.budgets[str(k, 60)] = n;
   }
   s.goals = arr(raw.goals, 100).filter((g) => g && typeof g === 'object').map((g) => ({
     id: str(g.id, 40) || uid(), name: str(g.name, 80), target: Math.abs(num(g.target)),
-    saved: Math.abs(num(g.saved)), currency: CURRENCIES.includes(g.currency) ? g.currency : 'EGP'
+    saved: Math.abs(num(g.saved)), currency: CURRENCIES.includes(g.currency) ? g.currency : 'EGP',
+    deadline: /^\d{4}-\d{2}-\d{2}$/.test(g.deadline) ? g.deadline : ''
   }));
   s.recurring = arr(raw.recurring, 200).filter((r) => r && typeof r === 'object').map((r) => ({
     id: str(r.id, 40) || uid(), name: str(r.name, 80), amount: Math.abs(num(r.amount)),
@@ -487,6 +578,21 @@ function sanitizeState(raw) {
         .map((c) => ({ id: str(c.id, 60) || ('custom_' + uid()), name: str(c.name, 60) }));
     }
   }
+  s.debts = arr(raw.debts, 500).filter((d) => d && typeof d === 'object').map((d) => ({
+    id: str(d.id, 40) || uid(), direction: d.direction === 'owed' ? 'owed' : 'owe',
+    person: str(d.person, 80), amount: Math.abs(num(d.amount)),
+    paidAmount: Math.min(Math.abs(num(d.amount)), Math.abs(num(d.paidAmount))),
+    currency: CURRENCIES.includes(d.currency) ? d.currency : 'EGP',
+    dueDate: /^\d{4}-\d{2}-\d{2}$/.test(d.dueDate) ? d.dueDate : '',
+    note: str(d.note, 200)
+  }));
+  if (raw.categoryEdits && typeof raw.categoryEdits === 'object') {
+    for (const [k, v] of Object.entries(raw.categoryEdits).slice(0, 100)) {
+      if (typeof v === 'string' && v.trim()) s.categoryEdits[str(k, 60)] = str(v, 60);
+    }
+  }
+  s.hiddenCategories = arr(raw.hiddenCategories, 100).filter((x) => typeof x === 'string')
+    .map((x) => str(x, 60)).filter((x) => x && x !== 'other' && x !== 'other_income');
   return s;
 }
 function loadLocal(key) {
@@ -525,6 +631,9 @@ function mergeStates(local, cloud) {
     recurring: union(local.recurring, cloud.recurring),
     assets: union(local.assets, cloud.assets),
     liabilities: union(local.liabilities, cloud.liabilities),
+    debts: union(local.debts, cloud.debts),
+    categoryEdits: Object.assign({}, local.categoryEdits, cloud.categoryEdits),
+    hiddenCategories: [...new Set([].concat(local.hiddenCategories || [], cloud.hiddenCategories || []))],
     customCategories: {
       expense: union(local.customCategories.expense, cloud.customCategories.expense),
       income: union(local.customCategories.income, cloud.customCategories.income)
@@ -534,11 +643,13 @@ function mergeStates(local, cloud) {
 }
 const t = (k) => (I18N[state.settings.lang] || I18N.ar)[k] || I18N.ar[k] || k;
 const lang = () => state.settings.lang;
-const F = (n, cur) => fmt(n, cur || state.settings.currency, lang());
+const F = (n, cur) => fmt(n, cur || 'EGP', lang());
 function catInfo(catId) {
+  for (const type of ['expense', 'income']) { const c = categoriesFor(state, type).find((x) => x.id === catId); if (c) return c; }
   for (const list of [CATEGORIES.expense, CATEGORIES.income]) { const c = list.find((x) => x.id === catId); if (c) return c; }
   return { id: catId, ar: catLabel(state, catId, 'ar'), en: catLabel(state, catId, 'en'), icon: '🏷️', color: '#94a3b8' };
 }
+function allCats(type) { return categoriesFor(state, type); }
 function toast(msg) {
   const el = $('#toast'); el.innerHTML = '<span></span>'; el.firstChild.textContent = msg;
   el.classList.add('show'); setTimeout(() => el.classList.remove('show'), 2600);
@@ -591,6 +702,39 @@ Object.assign(I18N.en, {
   dueSoon: 'Due', today: 'today'
 });
 
+Object.assign(I18N.ar, {
+  quickAdd: 'إضافة سريعة', quickHint: 'المبلغ، التصنيف، طريقة الدفع… واحفظ. أقل من 10 ثواني.',
+  paymentMethod: 'طريقة الدفع', currentBalance: 'رصيدك الحالي', netSavings: 'صافي الادخار',
+  vsLastMonth: 'مقارنة بالشهر اللي فات', moreThanLast: 'أكتر من الشهر اللي فات', lessThanLast: 'أقل من الشهر اللي فات',
+  sameAsLast: 'زي الشهر اللي فات', newThisMonth: 'جديد الشهر ده',
+  budgetWarn80: 'وصلت 80٪ من الحد', budgetOver: 'عدّيت الحد!',
+  dueInDays: 'يستحق خلال', daysWord: 'يوم', overdue: 'متأخر', dueToday: 'يستحق النهاردة',
+  reminders: 'تذكيرات الاستحقاق', deadline: 'الموعد النهائي', monthsLeft: 'شهر متبقي',
+  saveMonthly: 'ادخر شهريًا', goalReached: 'وصلت للهدف 🎉', goalOverdue: 'الموعد عدّى ولسه فاضل',
+  debts: 'الديون', iOwe: 'عليّا ديون', owedToMe: 'ليّا فلوس عند الناس', person: 'الشخص',
+  debtTotalOwe: 'إجمالي اللي عليك', debtTotalOwed: 'إجمالي اللي ليك', settled: 'اتسدد ✅',
+  recordPayment: 'تسجيل دفعة', paidSoFar: 'المدفوع', recordAsTx: 'سجّلها كمعاملة كمان',
+  categoriesManage: 'إدارة التصنيفات', catDeleteNote: 'حذف تصنيف بينقل معاملاته لتصنيف «أخرى» تلقائيًا، ومش بيضيع أي بيانات.',
+  fromDate: 'من تاريخ', toDate: 'إلى تاريخ', totalsInEgp: 'كل الإجماليات بالجنيه المصري',
+  ratesEgp: 'أسعار الصرف: 1 وحدة = كام جنيه؟ (يدوي)', addDebt: 'إضافة دين', editCategory: 'تعديل التصنيف'
+});
+Object.assign(I18N.en, {
+  quickAdd: 'Quick add', quickHint: 'Amount, category, payment method… save. Under 10 seconds.',
+  paymentMethod: 'Payment method', currentBalance: 'Current balance', netSavings: 'Net savings',
+  vsLastMonth: 'vs last month', moreThanLast: 'more than last month', lessThanLast: 'less than last month',
+  sameAsLast: 'same as last month', newThisMonth: 'new this month',
+  budgetWarn80: '80% of limit reached', budgetOver: 'Over the limit!',
+  dueInDays: 'due in', daysWord: 'days', overdue: 'overdue', dueToday: 'due today',
+  reminders: 'Due reminders', deadline: 'Deadline', monthsLeft: 'months left',
+  saveMonthly: 'Save monthly', goalReached: 'Goal reached 🎉', goalOverdue: 'Deadline passed, still left',
+  debts: 'Debts', iOwe: 'Money I owe', owedToMe: 'Money owed to me', person: 'Person',
+  debtTotalOwe: 'Total you owe', debtTotalOwed: 'Total owed to you', settled: 'Settled ✅',
+  recordPayment: 'Record payment', paidSoFar: 'Paid so far', recordAsTx: 'Also record as a transaction',
+  categoriesManage: 'Manage categories', catDeleteNote: 'Deleting a category moves its transactions to “Other” automatically; no data is lost.',
+  fromDate: 'From date', toDate: 'To date', totalsInEgp: 'All totals in Egyptian pounds',
+  ratesEgp: 'Exchange rates: 1 unit = how many EGP? (manual)', addDebt: 'Add debt', editCategory: 'Edit category'
+});
+
 function txRow(tx) {
   const c = catInfo(tx.category);
   const acc = state.accounts.find((a) => a.id === tx.accountId);
@@ -599,7 +743,7 @@ function txRow(tx) {
   const title = tx.merchant || (tx.type === 'transfer' ? t('transfer') : catLabel(state, tx.category, lang()));
   return '<div class="tx"><div class="cat-ic" aria-hidden="true">' + esc(tx.type === 'transfer' ? '🔄' : c.icon) + '</div>' +
     '<div class="main"><div class="title">' + esc(title) + '</div>' +
-    '<div class="meta">' + esc(catLabel(state, tx.category, lang())) + ' · ' + esc(tx.date) + (acc ? ' · ' + esc(acc.name) : '') + (tx.note ? ' · ' + esc(tx.note) : '') + '</div></div>' +
+    '<div class="meta">' + esc(catLabel(state, tx.category, lang())) + ' · ' + esc(tx.date) + (tx.type !== 'transfer' ? ' · ' + esc(methodLabel(tx.paymentMethod, lang())) : '') + (acc ? ' · ' + esc(acc.name) : '') + (tx.note ? ' · ' + esc(tx.note) : '') + '</div></div>' +
     '<div class="amt ' + cls + '">' + sign + ' ' + esc(F(tx.amount, tx.currency)) + '</div>' +
     '<button class="icon-btn" data-action="edit-tx" data-id="' + esc(tx.id) + '" aria-label="' + esc(t('edit')) + '">✏️</button></div>';
 }
@@ -639,13 +783,20 @@ function bars6() {
     '<p class="small muted">🟢 ' + esc(t('income')) + ' · 🔴 ' + esc(t('expense')) + '</p>';
 }
 function upcomingList() {
-  const now = new Date();
-  const period = todayISO(now).slice(0, 7);
-  return state.recurring.map((r) => {
-    const paid = r.lastPaidPeriod === period;
-    const daysLeft = r.dueDay - now.getDate();
-    return Object.assign({}, r, { paid, daysLeft });
-  }).sort((a, b) => a.dueDay - b.dueDay);
+  return state.recurring.map((r) => Object.assign({}, r, recurringStatus(r), { daysLeft: recurringStatus(r).daysUntil }))
+    .sort((a, b) => a.daysUntil - b.daysUntil);
+}
+function compareChip(cmp, invert) {
+  // invert=true for expenses (more = bad/red)
+  if (cmp.pct == null) return cmp.current === 0
+    ? '<span class="cmp neutral">' + esc(t('sameAsLast')) + '</span>'
+    : '<span class="cmp neutral">' + esc(t('newThisMonth')) + '</span>';
+  if (cmp.diff === 0) return '<span class="cmp neutral">0٪ · ' + esc(t('sameAsLast')) + '</span>';
+  const up = cmp.diff > 0;
+  const good = invert ? !up : up;
+  return '<span class="cmp ' + (good ? 'good' : 'bad') + '">' + (up ? '▲' : '▼') + ' ' +
+    Math.abs(Math.round(cmp.pct)) + '٪ (' + esc(F(Math.abs(cmp.diff))) + ') ' +
+    esc(up ? t('moreThanLast') : t('lessThanLast')) + '</span>';
 }
 function viewHome() {
   const range = periodRange(todayISO(), state.settings.monthStartDay);
@@ -656,23 +807,44 @@ function viewHome() {
   const recent = [...state.transactions].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 6);
   const upcoming = upcomingList().filter((r) => !r.paid).slice(0, 4);
   const voiceSupported = !!(window.SpeechRecognition || window.webkitSpeechRecognition);
-  let h = '<section class="card hero"><p class="muted" style="margin:0">' + esc(range.start) + ' ← ' + esc(range.end) + '</p>' +
+  const cmp = monthComparison(state, todayISO());
+  const balanceNow = netWorth(state).accounts;
+  const reminders = upcomingList().filter((r) => r.remind);
+  let h = '<section class="card hero"><p class="muted" style="margin:0">' + esc(range.start) + ' ← ' + esc(range.end) +
+    ' · ' + esc(t('totalsInEgp')) + '</p>' +
+    '<div class="hero-balance"><div class="label">' + esc(t('currentBalance')) + '</div>' +
+    '<div class="value big-num">' + esc(F(balanceNow)) + '</div></div>' +
     '<div class="hero-grid">' +
-    '<div class="stat"><div class="label">' + esc(t('monthIncome')) + '</div><div class="value">' + esc(F(income)) + '</div></div>' +
-    '<div class="stat"><div class="label">' + esc(t('monthExpense')) + '</div><div class="value">' + esc(F(spent)) + '</div></div>' +
-    '<div class="stat"><div class="label">' + esc(t('balance')) + '</div><div class="value">' + esc(F(income - spent)) + '</div></div>' +
+    '<div class="stat"><div class="label">' + esc(t('monthIncome')) + '</div><div class="value in">' + esc(F(income)) + '</div>' + compareChip(cmp.income, false) + '</div>' +
+    '<div class="stat"><div class="label">' + esc(t('monthExpense')) + '</div><div class="value out">' + esc(F(spent)) + '</div>' + compareChip(cmp.expense, true) + '</div>' +
+    '<div class="stat"><div class="label">' + esc(t('netSavings')) + '</div><div class="value ' + (income - spent >= 0 ? 'in' : 'out') + '">' + esc(F(income - spent)) + '</div>' + compareChip(cmp.net, false) + '</div>' +
     '<div class="stat"><div class="label">' + esc(t('savingsRate')) + '</div><div class="value">' + rate + '٪</div></div>' +
-    '</div></section>';
-  h += '<section class="card voice-box"><h2>🎙️ ' + esc(t('voiceTitle')) + '</h2>' +
+    '</div><p class="muted small" style="margin:10px 0 0">' + esc(t('vsLastMonth')) + ': ' +
+    esc(t('monthIncome')) + ' ' + esc(F(cmp.income.previous)) + ' · ' + esc(t('monthExpense')) + ' ' + esc(F(cmp.expense.previous)) + '</p></section>';
+  h += '<section class="card quick-card"><div class="row"><div style="flex:1"><h2 style="margin:0">⚡ ' + esc(t('quickAdd')) + '</h2>' +
+    '<p class="muted small" style="margin:4px 0 0">' + esc(t('quickHint')) + '</p></div>' +
+    '<button class="quick-plus" data-action="quick-add" aria-label="' + esc(t('quickAdd')) + '">＋</button></div>' +
+    '<div class="row" style="margin-top:12px"><button class="btn out-btn" style="flex:1" data-action="quick-add" data-type="expense">− ' + esc(t('expense')) + '</button>' +
+    '<button class="btn" style="flex:1" data-action="quick-add" data-type="income">＋ ' + esc(t('income')) + '</button></div></section>';
+  if (reminders.length) {
+    h += '<section class="card reminder-card"><h2>⏰ ' + esc(t('reminders')) + '</h2>' + reminders.map((r) =>
+      '<div class="list-row"><div class="main"><strong>' + esc(r.name) + '</strong> ' +
+      '<span class="badge ' + (r.daysUntil < 0 ? 'over' : 'warn') + '">' +
+      esc(r.daysUntil < 0 ? t('overdue') : r.daysUntil === 0 ? t('dueToday') : t('dueInDays') + ' ' + r.daysUntil + ' ' + t('daysWord')) +
+      '</span><div class="meta muted small">' + esc(r.dueDate) + ' · ' + esc(catLabel(state, r.category, lang())) + '</div></div>' +
+      '<strong>' + esc(F(r.amount, r.currency)) + '</strong>' +
+      '<button class="btn small-btn" data-action="pay-recurring" data-id="' + esc(r.id) + '">' + esc(t('markPaid')) + '</button></div>').join('') + '</section>';
+  }
+  h += '<details class="card voice-box"><summary><strong>🎙️ ' + esc(t('voiceTitle')) + ' · 💬 ' + esc(t('smsTitle')) + '</strong></summary><h2 style="margin-top:14px">🎙️ ' + esc(t('voiceTitle')) + '</h2>' +
     (voiceSupported
       ? '<button class="mic" id="mic-btn" data-action="voice" aria-label="' + esc(t('voiceTitle')) + '">🎙️</button>' +
         '<p class="transcript" id="transcript"></p><p class="muted small">' + esc(t('voiceHint')) + '</p>'
       : '<p class="notice">' + esc(t('voiceUnsupported')) + '</p>') +
     '<form id="smart-form" class="row" style="margin-top:12px"><input type="text" id="smart-input" style="flex:1" placeholder="' + esc(t('smartPlaceholder')) + '" aria-label="' + esc(t('smartPlaceholder')) + '">' +
-    '<button class="btn" type="submit">' + esc(t('parse')) + '</button></form></section>';
-  h += '<section class="card"><h2>💬 ' + esc(t('smsTitle')) + '</h2><p class="muted small">' + esc(t('smsHint')) + '</p>' +
+    '<button class="btn" type="submit">' + esc(t('parse')) + '</button></form>' +
+    '<h2 style="margin-top:18px">💬 ' + esc(t('smsTitle')) + '</h2><p class="muted small">' + esc(t('smsHint')) + '</p>' +
     '<label for="sms-input">' + esc(t('smsTitle')) + '</label><textarea id="sms-input" placeholder="' + esc(t('smsPlaceholder')) + '"></textarea>' +
-    '<div class="row" style="margin-top:10px"><button class="btn secondary" data-action="parse-sms">' + esc(t('smsParse')) + '</button></div></section>';
+    '<div class="row" style="margin-top:10px"><button class="btn secondary" data-action="parse-sms">' + esc(t('smsParse')) + '</button></div></details>';
   if (!state.transactions.length) {
     h += '<section class="card empty"><div class="big">🧾</div><h2>' + esc(t('emptyTitle')) + '</h2><p>' + esc(t('emptyHint')) + '</p>' +
       '<button class="btn secondary" data-action="demo">' + esc(t('demo')) + '</button></section>';
@@ -680,7 +852,7 @@ function viewHome() {
   if (upcoming.length) {
     h += '<section class="card"><h2>⏰ ' + esc(t('upcoming')) + '</h2>' + upcoming.map((r) =>
       '<div class="list-row"><div class="main"><strong>' + esc(r.name) + '</strong> <span class="badge ' + (r.daysLeft <= 3 ? 'warn' : '') + '">' +
-      esc(t('dueSoon')) + ' ' + r.dueDay + '</span><div class="meta muted small">' + esc(catLabel(state, r.category, lang())) + '</div></div>' +
+      esc(r.dueDate) + '</span><div class="meta muted small">' + esc(catLabel(state, r.category, lang())) + '</div></div>' +
       '<strong>' + esc(F(r.amount, r.currency)) + '</strong>' +
       '<button class="btn small-btn" data-action="pay-recurring" data-id="' + esc(r.id) + '">' + esc(t('markPaid')) + '</button></div>').join('') + '</section>';
   }
@@ -696,13 +868,16 @@ function viewHome() {
   return h;
 }
 function viewTransactions() {
-  const cats = CATEGORIES.expense.concat(CATEGORIES.income);
+  const cats = allCats('expense').concat(allCats('income'));
   let list = [...state.transactions].sort((a, b) => b.date.localeCompare(a.date));
   if (txFilter.q) { const q = txFilter.q.toLowerCase(); list = list.filter((x) => (x.merchant + ' ' + x.note).toLowerCase().includes(q)); }
   if (txFilter.type !== 'all') list = list.filter((x) => x.type === txFilter.type);
   if (txFilter.category !== 'all') list = list.filter((x) => x.category === txFilter.category);
   if (txFilter.account !== 'all') list = list.filter((x) => x.accountId === txFilter.account);
   if (txFilter.month) list = list.filter((x) => x.date.startsWith(txFilter.month));
+  if (txFilter.method !== 'all') list = list.filter((x) => (x.paymentMethod || 'cash') === txFilter.method);
+  if (txFilter.from) list = list.filter((x) => x.date >= txFilter.from);
+  if (txFilter.to) list = list.filter((x) => x.date <= txFilter.to);
   return '<section class="card"><h2>' + esc(t('transactions')) + '</h2><div class="filters">' +
     '<div class="search-cell"><label for="f-q">' + esc(t('search')) + '</label><input type="search" id="f-q" value="' + esc(txFilter.q) + '"></div>' +
     '<div><label for="f-type">' + esc(t('type')) + '</label><select id="f-type">' +
@@ -711,7 +886,12 @@ function viewTransactions() {
       cats.map((c) => '<option value="' + esc(c.id) + '"' + (txFilter.category === c.id ? ' selected' : '') + '>' + esc(c[lang()] || c.ar) + '</option>').join('') + '</select></div>' +
     '<div><label for="f-acc">' + esc(t('account')) + '</label><select id="f-acc"><option value="all">' + esc(t('all')) + '</option>' +
       state.accounts.map((a) => '<option value="' + esc(a.id) + '"' + (txFilter.account === a.id ? ' selected' : '') + '>' + esc(a.name) + '</option>').join('') + '</select></div>' +
-    '</div><div style="margin-top:12px"><label for="f-month">' + esc(t('date')) + '</label><input type="text" id="f-month" inputmode="numeric" placeholder="YYYY-MM" value="' + esc(txFilter.month) + '"></div>' +
+    '<div><label for="f-method">' + esc(t('paymentMethod')) + '</label><select id="f-method"><option value="all">' + esc(t('all')) + '</option>' +
+      Object.keys(PAYMENT_METHODS).map((m) => '<option value="' + m + '"' + (txFilter.method === m ? ' selected' : '') + '>' + esc(PAYMENT_METHODS[m].icon + ' ' + methodLabel(m, lang())) + '</option>').join('') + '</select></div>' +
+    '</div><div class="filters" style="margin-top:4px">' +
+    '<div><label for="f-from">' + esc(t('fromDate')) + '</label><input type="date" id="f-from" value="' + esc(txFilter.from) + '"></div>' +
+    '<div><label for="f-to">' + esc(t('toDate')) + '</label><input type="date" id="f-to" value="' + esc(txFilter.to) + '"></div>' +
+    '<div><label for="f-month">' + esc(t('date')) + ' (YYYY-MM)</label><input type="text" id="f-month" inputmode="numeric" placeholder="YYYY-MM" value="' + esc(txFilter.month) + '"></div></div>' +
     '<div style="margin-top:14px">' + (list.length ? list.map(txRow).join('') : '<p class="muted">' + esc(t('emptyTitle')) + '</p>') + '</div></section>';
 }
 function viewAsk() {
@@ -736,13 +916,14 @@ function viewPlan() {
   const range = periodRange(todayISO(), state.settings.monthStartDay);
   const cats = categoryTotals(state, range);
   let h = '<section class="card"><h2>🎯 ' + esc(t('budgets')) + '</h2>';
-  h += CATEGORIES.expense.map((c) => {
+  h += allCats('expense').map((c) => {
     const budget = state.budgets[c.id];
     const used = (cats.find((x) => x.category === c.id) || {}).total || 0;
-    const pct = budget ? Math.min(100, used / budget * 100) : 0;
-    const cls = budget && used > budget ? 'over' : budget && pct >= 80 ? 'warn' : '';
+    const bs = budgetState(used, budget);
+    const pct = Math.min(100, bs.pct);
+    const cls = bs.state === 'over' ? 'over' : bs.state === 'warn' ? 'warn' : '';
     return '<div class="list-row"><div class="main"><strong>' + esc(c.icon) + ' ' + esc(c[lang()] || c.ar) + '</strong>' +
-      (budget ? ' <span class="badge ' + cls + '">' + esc(used > budget ? t('over') : pct >= 80 ? t('nearLimit') : t('remaining') + ' ' + F(budget - used)) + '</span>' : '') +
+      (budget ? ' <span class="badge ' + cls + '">' + esc(bs.state === 'over' ? '🚨 ' + t('budgetOver') + ' ' + F(used - budget) : bs.state === 'warn' ? '⚠️ ' + t('budgetWarn80') + ' · ' + t('remaining') + ' ' + F(budget - used) : t('remaining') + ' ' + F(budget - used)) + '</span>' : '') +
       '<div class="muted small">' + esc(t('spentOf')) + ' ' + esc(F(used)) + (budget ? ' ' + esc(t('of')) + ' ' + esc(F(budget)) : '') + '</div>' +
       (budget ? '<div class="progress ' + cls + '"><i style="width:' + pct + '%"></i></div>' : '') + '</div>' +
       '<button class="btn ghost small-btn" data-action="edit-budget" data-id="' + esc(c.id) + '">' + esc(budget ? t('edit') : t('add')) + '</button></div>';
@@ -750,10 +931,17 @@ function viewPlan() {
   h += '<section class="card"><div class="row"><h2 style="flex:1;margin:0">🏦 ' + esc(t('goals')) + '</h2>' +
     '<button class="btn small-btn" data-action="add-goal">' + esc(t('add')) + '</button></div>' +
     (state.goals.length ? state.goals.map((g) => {
-      const pct = g.target > 0 ? Math.min(100, g.saved / g.target * 100) : 0;
+      const gp = goalPlan(g, todayISO());
+      const pct = gp.pct;
+      const planLine = gp.status === 'reached' ? t('goalReached')
+        : gp.status === 'overdue' ? t('goalOverdue') + ' ' + F(gp.remaining, g.currency)
+        : gp.monthly != null ? t('saveMonthly') + ': ' + F(Math.ceil(gp.monthly), g.currency) + ' · ' + gp.monthsLeft + ' ' + t('monthsLeft') + ' · ' + t('deadline') + ' ' + g.deadline
+        : t('remaining') + ' ' + F(gp.remaining, g.currency);
       return '<div class="list-row"><div class="main"><strong>' + esc(g.name) + '</strong>' +
         '<div class="muted small">' + esc(F(g.saved, g.currency)) + ' / ' + esc(F(g.target, g.currency)) + ' (' + Math.round(pct) + '٪)</div>' +
+        '<div class="small"><strong>' + esc(planLine) + '</strong></div>' +
         '<div class="progress"><i style="width:' + pct + '%"></i></div></div>' +
+        '<button class="icon-btn" data-action="edit-goal" data-id="' + esc(g.id) + '" aria-label="' + esc(t('edit')) + '">✏️</button>' +
         '<button class="btn ghost small-btn" data-action="contribute" data-id="' + esc(g.id) + '">' + esc(t('contribute')) + '</button>' +
         '<button class="icon-btn" data-action="del-goal" data-id="' + esc(g.id) + '" aria-label="' + esc(t('del')) + '">🗑️</button></div>';
     }).join('') : '<p class="muted">' + esc(t('emptyTitle')) + '</p>') + '</section>';
@@ -761,12 +949,47 @@ function viewPlan() {
     '<button class="btn small-btn" data-action="add-recurring">' + esc(t('add')) + '</button></div>' +
     (state.recurring.length ? upcomingList().map((r) =>
       '<div class="list-row"><div class="main"><strong>' + esc(r.name) + '</strong> ' +
-      (r.paid ? '<span class="badge ok">' + esc(t('paid')) + ' ✅</span>' : '<span class="badge ' + (r.daysLeft <= 3 ? 'warn' : '') + '">' + esc(t('dueSoon')) + ' ' + r.dueDay + '</span>') +
+      (r.paid ? '<span class="badge ok">' + esc(t('paid')) + ' ✅</span>' : '<span class="badge ' + (r.daysUntil < 0 ? 'over' : r.daysUntil <= 3 ? 'warn' : '') + '">' + esc(r.daysUntil < 0 ? '🚨 ' + t('overdue') : r.daysUntil === 0 ? t('dueToday') : r.daysUntil <= 3 ? '⏰ ' + t('dueInDays') + ' ' + r.daysUntil + ' ' + t('daysWord') : t('dueSoon') + ' ' + r.dueDate) + '</span>') +
       '<div class="muted small">' + esc(catLabel(state, r.category, lang())) + '</div></div>' +
       '<strong>' + esc(F(r.amount, r.currency)) + '</strong>' +
       (r.paid ? '' : '<button class="btn small-btn" data-action="pay-recurring" data-id="' + esc(r.id) + '">' + esc(t('markPaid')) + '</button>') +
       '<button class="icon-btn" data-action="del-recurring" data-id="' + esc(r.id) + '" aria-label="' + esc(t('del')) + '">🗑️</button></div>').join('')
       : '<p class="muted">' + esc(t('emptyTitle')) + '</p>') + '</section>';
+  const dt = debtTotals(state);
+  const debtRow = (d) => {
+    const rem = debtRemaining(d);
+    return '<div class="list-row"><div class="main"><strong>' + esc(d.person) + '</strong> ' +
+      (rem <= 0 ? '<span class="badge ok">' + esc(t('settled')) + '</span>' : '') +
+      '<div class="muted small">' + esc(t('paidSoFar')) + ' ' + esc(F(d.paidAmount || 0, d.currency)) + ' / ' + esc(F(d.amount, d.currency)) +
+      (d.dueDate ? ' · ' + esc(t('deadline')) + ' ' + esc(d.dueDate) : '') + (d.note ? ' · ' + esc(d.note) : '') + '</div></div>' +
+      '<strong class="' + (d.direction === 'owe' ? 'out' : 'in') + '">' + esc(F(rem, d.currency)) + '</strong>' +
+      (rem > 0 ? '<button class="btn small-btn" data-action="debt-pay" data-id="' + esc(d.id) + '">' + esc(t('recordPayment')) + '</button>' : '') +
+      '<button class="icon-btn" data-action="edit-debt" data-id="' + esc(d.id) + '" aria-label="' + esc(t('edit')) + '">✏️</button>' +
+      '<button class="icon-btn" data-action="del-debt" data-id="' + esc(d.id) + '" aria-label="' + esc(t('del')) + '">🗑️</button></div>';
+  };
+  h += '<section class="card"><div class="row"><h2 style="flex:1;margin:0">🤝 ' + esc(t('debts')) + '</h2>' +
+    '<button class="btn small-btn" data-action="add-debt">' + esc(t('addDebt')) + '</button></div>' +
+    '<div class="kpi-row"><div class="stat"><div class="label muted">' + esc(t('debtTotalOwe')) + '</div><div class="value out">' + esc(F(dt.owe)) + '</div></div>' +
+    '<div class="stat"><div class="label muted">' + esc(t('debtTotalOwed')) + '</div><div class="value in">' + esc(F(dt.owed)) + '</div></div></div>' +
+    '<h3>' + esc(t('iOwe')) + '</h3>' +
+    (state.debts.filter((d) => d.direction === 'owe').length ? state.debts.filter((d) => d.direction === 'owe').map(debtRow).join('') : '<p class="muted">' + esc(t('emptyTitle')) + '</p>') +
+    '<h3>' + esc(t('owedToMe')) + '</h3>' +
+    (state.debts.filter((d) => d.direction === 'owed').length ? state.debts.filter((d) => d.direction === 'owed').map(debtRow).join('') : '<p class="muted">' + esc(t('emptyTitle')) + '</p>') +
+    '</section>';
+  const catManage = (type) => allCats(type).map((c) =>
+    '<div class="list-row"><div class="main"><strong>' + esc(c.icon || '🏷️') + ' ' + esc(catLabel(state, c.id, lang())) + '</strong></div>' +
+    '<button class="icon-btn" data-action="edit-category" data-id="' + esc(c.id) + '" data-type="' + type + '" aria-label="' + esc(t('edit')) + '">✏️</button>' +
+    ((c.id !== 'other' && c.id !== 'other_income')
+      ? '<button class="icon-btn" data-action="del-category" data-id="' + esc(c.id) + '" data-type="' + type + '" aria-label="' + esc(t('del')) + '">🗑️</button>' : '') +
+    '</div>').join('');
+  h += '<section class="card"><h2>🏷️ ' + esc(t('categoriesManage')) + '</h2>' +
+    '<p class="muted small">' + esc(t('catDeleteNote')) + '</p>' +
+    '<h3>' + esc(t('expense')) + '</h3>' + catManage('expense') +
+    '<div class="row" style="margin:10px 0"><input type="text" id="new-cat-expense" style="flex:1" maxlength="60" placeholder="' + esc(t('customCategory')) + '" aria-label="' + esc(t('customCategory')) + '">' +
+    '<button class="btn ghost small-btn" data-action="add-category-manage" data-type="expense">' + esc(t('addCategory')) + '</button></div>' +
+    '<h3>' + esc(t('income')) + '</h3>' + catManage('income') +
+    '<div class="row" style="margin:10px 0"><input type="text" id="new-cat-income" style="flex:1" maxlength="60" placeholder="' + esc(t('customCategory')) + '" aria-label="' + esc(t('customCategory')) + '">' +
+    '<button class="btn ghost small-btn" data-action="add-category-manage" data-type="income">' + esc(t('addCategory')) + '</button></div></section>';
   return h;
 }
 function viewMore() {
@@ -822,12 +1045,11 @@ function settingsHtml() {
   h += '<label for="set-theme">' + esc(t('theme')) + '</label><select id="set-theme">' +
     '<option value="dark"' + (s.theme === 'dark' ? ' selected' : '') + '>' + esc(t('dark')) + '</option>' +
     '<option value="light"' + (s.theme === 'light' ? ' selected' : '') + '>' + esc(t('light')) + '</option></select>';
-  h += '<label for="set-cur">' + esc(t('baseCurrency')) + '</label><select id="set-cur">' +
-    CURRENCIES.map((c) => '<option value="' + c + '"' + (s.currency === c ? ' selected' : '') + '>' + c + '</option>').join('') + '</select>';
+  h += '<p class="notice">🇪🇬 ' + esc(t('totalsInEgp')) + '</p>';
   h += '<label for="set-monthstart">' + esc(t('monthStart')) + '</label>' +
     '<input type="number" id="set-monthstart" min="1" max="28" value="' + s.monthStartDay + '">';
-  h += '<h3>' + esc(t('rates')) + '</h3>' + CURRENCIES.filter((c) => c !== s.currency).map((c) =>
-    '<label for="rate-' + c + '">1 ' + c + ' = ? ' + esc(s.currency) + '</label>' +
+  h += '<h3>' + esc(t('ratesEgp')) + '</h3>' + CURRENCIES.filter((c) => c !== 'EGP').map((c) =>
+    '<label for="rate-' + c + '">1 ' + c + ' = ? EGP</label>' +
     '<input type="number" step="any" min="0" id="rate-' + c + '" data-rate="' + c + '" value="' + esc(s.rates[c]) + '">').join('');
   h += '<h3>🔒 ' + esc(t('pinLock')) + '</h3><p class="muted small">' + esc(t('pinHint')) + '</p>' +
     '<div class="row">' + (s.lockEnabled
@@ -854,7 +1076,7 @@ function render() {
     '<button class="icon-btn" data-action="toggle-lang" aria-label="' + esc(t('language')) + '">' + (lang() === 'ar' ? 'EN' : 'عربي') + '</button>' +
     '<button class="icon-btn" data-action="toggle-theme" aria-label="' + esc(t('theme')) + '">' + (state.settings.theme === 'dark' ? '☀️' : '🌙') + '</button></header>' +
     (views[view] || viewHome)() + '</div>' +
-    '<button class="fab" data-action="add-tx" aria-label="' + esc(t('addTx')) + '">＋</button>' +
+    '<button class="fab" data-action="quick-add" aria-label="' + esc(t('quickAdd')) + '">＋</button>' +
     '<nav class="bottom"><div class="inner">' + nav.map(([v, ic, label]) =>
       '<button data-action="nav" data-view="' + v + '" class="' + (view === v ? 'active' : '') + '"><span class="ic">' + ic + '</span>' + esc(label) + '</button>').join('') +
     '</div></nav>';
@@ -872,7 +1094,7 @@ function optionsHtml(list, selected, labelFn) {
 }
 function txForm(tx, isConfirm) {
   tx = tx || { type: 'expense', amount: '', currency: state.settings.currency, category: 'food', merchant: '', note: '', date: todayISO(), accountId: state.accounts[0].id, source: 'manual' };
-  const catsFor = (type) => (CATEGORIES[type] || []).concat((state.customCategories[type] || []).map((c) => ({ id: c.id, ar: c.name, en: c.name })));
+  const catsFor = (type) => allCats(type);
   const catList = tx.type === 'transfer' ? [] : catsFor(tx.type);
   openModal('<h2>' + esc(isConfirm ? t('confirmTx') : t('addTx')) + '</h2>' +
     '<form id="tx-form"><input type="hidden" id="tx-id" value="' + esc(tx.id || '') + '">' +
@@ -891,6 +1113,8 @@ function txForm(tx, isConfirm) {
       : '<div><label for="tx-toaccount">' + esc(t('toAccount')) + '</label><select id="tx-toaccount">' +
         optionsHtml(state.accounts, tx.toAccountId, (a) => a.name) + '</select></div>' +
         '<div><label for="tx-toamount">' + esc(t('amount')) + ' (' + esc(t('toAccount')) + ')</label><input type="number" id="tx-toamount" step="any" min="0" value="' + esc(tx.toAmount == null ? '' : tx.toAmount) + '"></div>') +
+    (tx.type !== 'transfer' ? '<div><label for="tx-method">' + esc(t('paymentMethod')) + '</label><select id="tx-method">' +
+      optionsHtml(Object.keys(PAYMENT_METHODS), tx.paymentMethod || 'cash', (m) => PAYMENT_METHODS[m].icon + ' ' + methodLabel(m, lang())) + '</select></div>' : '') +
     '<div><label for="tx-account">' + esc(tx.type === 'transfer' ? t('fromAccount') : t('account')) + '</label><select id="tx-account">' +
       optionsHtml(state.accounts, tx.accountId, (a) => a.name) + '</select></div>' +
     '<div><label for="tx-date">' + esc(t('date')) + '</label><input type="date" id="tx-date" required value="' + esc(tx.date) + '"></div>' +
@@ -914,6 +1138,7 @@ function txForm(tx, isConfirm) {
       merchant: type === 'transfer' ? '' : $('#tx-merchant').value.trim().slice(0, 80),
       note: $('#tx-note').value.trim().slice(0, 200),
       date: $('#tx-date').value || todayISO(),
+      paymentMethod: type === 'transfer' ? 'cash' : ($('#tx-method') ? $('#tx-method').value : 'cash'),
       accountId: $('#tx-account').value,
       toAccountId: type === 'transfer' ? $('#tx-toaccount').value : '',
       toAmount: type === 'transfer' && $('#tx-toamount').value ? Number($('#tx-toamount').value) : null,
@@ -924,10 +1149,63 @@ function txForm(tx, isConfirm) {
     save(); closeModal(); toast(t('saved')); render();
   });
 }
+function quickForm(type) {
+  type = type === 'income' ? 'income' : 'expense';
+  const cats = allCats(type);
+  let selCat = cats[0] ? cats[0].id : 'other';
+  let selMethod = 'cash';
+  let selCur = 'EGP';
+  const chipRow = (items, attr, selected) => '<div class="chips scroll-chips">' + items.map((x) =>
+    '<button type="button" class="chip' + (x.id === selected ? ' active' : '') + '" data-quick-' + attr + '="' + esc(x.id) + '">' + esc(x.label) + '</button>').join('') + '</div>';
+  openModal('<h2>⚡ ' + esc(t('quickAdd')) + '</h2>' +
+    '<div class="seg seg2" role="group">' +
+    '<button type="button" data-quick-type="expense" class="expense' + (type === 'expense' ? ' active' : '') + '">− ' + esc(t('expense')) + '</button>' +
+    '<button type="button" data-quick-type="income" class="income' + (type === 'income' ? ' active' : '') + '">＋ ' + esc(t('income')) + '</button></div>' +
+    '<form id="quick-form"><label for="q-amount">' + esc(t('amount')) + '</label>' +
+    '<input type="number" id="q-amount" class="big-amount" step="any" min="0" inputmode="decimal" required placeholder="0" aria-label="' + esc(t('amount')) + '">' +
+    '<div id="q-cats">' + chipRow(cats.map((c) => ({ id: c.id, label: (c.icon || '🏷️') + ' ' + catLabel(state, c.id, lang()) })), 'cat', selCat) + '</div>' +
+    '<label>' + esc(t('paymentMethod')) + '</label><div id="q-methods">' +
+    chipRow(Object.keys(PAYMENT_METHODS).map((m) => ({ id: m, label: PAYMENT_METHODS[m].icon + ' ' + methodLabel(m, lang()) })), 'method', selMethod) + '</div>' +
+    '<label>' + esc(t('currency')) + '</label><div id="q-curs">' +
+    chipRow(['EGP', 'SAR', 'USD'].concat(CURRENCIES.filter((c) => !['EGP', 'SAR', 'USD'].includes(c))).map((c) => ({ id: c, label: c })), 'cur', selCur) + '</div>' +
+    '<div class="form-grid"><div><label for="q-date">' + esc(t('date')) + '</label><input type="date" id="q-date" value="' + todayISO() + '" required></div>' +
+    '<div><label for="q-account">' + esc(t('account')) + '</label><select id="q-account">' +
+    optionsHtml(state.accounts, state.accounts[0].id, (a) => a.name) + '</select></div>' +
+    '<div class="full"><label for="q-note">' + esc(t('note')) + ' / ' + esc(t('merchant')) + '</label>' +
+    '<input type="text" id="q-note" maxlength="120" placeholder="' + esc(t('note')) + '"></div></div>' +
+    '<div class="row" style="margin-top:16px"><button class="btn" type="submit" style="flex:1">' + esc(t('save')) + '</button>' +
+    '<button class="btn secondary" type="button" data-action="close-modal">' + esc(t('cancel')) + '</button></div></form>');
+  const modal = $('#modal-root');
+  const markActive = (container, attr, val) => container.querySelectorAll('[data-quick-' + attr + ']')
+    .forEach((b) => b.classList.toggle('active', b.dataset['quick' + attr[0].toUpperCase() + attr.slice(1)] === val));
+  modal.querySelectorAll('[data-quick-type]').forEach((b) => b.addEventListener('click', () => quickForm(b.dataset.quickType)));
+  modal.querySelectorAll('[data-quick-cat]').forEach((b) => b.addEventListener('click', () => { selCat = b.dataset.quickCat; markActive(modal, 'cat', selCat); }));
+  modal.querySelectorAll('[data-quick-method]').forEach((b) => b.addEventListener('click', () => {
+    selMethod = b.dataset.quickMethod; markActive(modal, 'method', selMethod);
+    const match = state.accounts.find((a) => a.type === selMethod || (selMethod === 'instapay' && a.type === 'bank'));
+    if (match) $('#q-account').value = match.id;
+  }));
+  modal.querySelectorAll('[data-quick-cur]').forEach((b) => b.addEventListener('click', () => { selCur = b.dataset.quickCur; markActive(modal, 'cur', selCur); }));
+  $('#q-amount').focus();
+  $('#quick-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const amount = Number($('#q-amount').value);
+    if (!isFinite(amount) || amount <= 0 || amount > 1e9) return;
+    state.transactions.push({
+      id: uid(), type, amount, currency: selCur, category: selCat,
+      merchant: $('#q-note').value.trim().slice(0, 80), note: '',
+      date: $('#q-date').value || todayISO(), paymentMethod: selMethod,
+      accountId: $('#q-account').value, toAccountId: '', toAmount: null, source: 'quick'
+    });
+    save(); closeModal(); toast(t('saved')); render();
+  });
+}
 function simpleForm(title, fields, onSubmit) {
   openModal('<h2>' + esc(title) + '</h2><form id="simple-form"><div class="form-grid">' +
     fields.map((f) => '<div class="' + (f.full ? 'full' : '') + '"><label for="sf-' + esc(f.id) + '">' + esc(f.label) + '</label>' +
-      (f.options
+      (f.checkbox
+        ? '<label class="check-row"><input type="checkbox" id="sf-' + esc(f.id) + '"' + (f.value ? ' checked' : '') + '> ' + esc(f.label) + '</label>'
+        : f.options
         ? '<select id="sf-' + esc(f.id) + '">' + optionsHtml(f.options, f.value, f.labelFn || ((x) => x.name || x)) + '</select>'
         : '<input type="' + esc(f.type || 'text') + '" id="sf-' + esc(f.id) + '" value="' + esc(f.value == null ? '' : f.value) + '"' +
           (f.min != null ? ' min="' + f.min + '"' : '') + (f.max != null ? ' max="' + f.max + '"' : '') +
@@ -937,7 +1215,7 @@ function simpleForm(title, fields, onSubmit) {
   $('#simple-form').addEventListener('submit', (e) => {
     e.preventDefault();
     const vals = {};
-    fields.forEach((f) => { vals[f.id] = $('#sf-' + f.id).value; });
+    fields.forEach((f) => { const el = $('#sf-' + f.id); vals[f.id] = f.checkbox ? el.checked : el.value; });
     onSubmit(vals);
   });
 }
@@ -958,7 +1236,7 @@ function loadDemo() {
     { type: 'expense', amount: 199, category: 'subscriptions', merchant: 'Netflix', date: d(6) },
     { type: 'expense', amount: 600, category: 'housing', merchant: lang() === 'ar' ? 'فاتورة كهرباء' : 'Electricity', date: d(8) },
     { type: 'expense', amount: 450, category: 'food', merchant: lang() === 'ar' ? 'مطعم' : 'Restaurant', date: d(3) }
-  ].map((x) => Object.assign({ id: uid(), currency: state.settings.currency, note: 'demo', accountId: state.accounts[0].id, toAccountId: '', toAmount: null, source: 'demo' }, x));
+  ].map((x) => Object.assign({ id: uid(), currency: 'EGP', note: 'demo', paymentMethod: 'cash', accountId: state.accounts[0].id, toAccountId: '', toAmount: null, source: 'demo' }, x));
   state.transactions.push(...demo);
   if (!state.budgets.food) state.budgets.food = 3000;
   if (!state.goals.length) state.goals.push({ id: uid(), name: lang() === 'ar' ? 'صندوق طوارئ' : 'Emergency fund', target: 20000, saved: 5000, currency: state.settings.currency });
@@ -984,7 +1262,7 @@ function bindViewEvents() {
     askAnswer = answerQuestion($('#ask-input').value, state, todayISO());
     render();
   });
-  const filters = { 'f-q': 'q', 'f-type': 'type', 'f-cat': 'category', 'f-acc': 'account', 'f-month': 'month' };
+  const filters = { 'f-q': 'q', 'f-type': 'type', 'f-cat': 'category', 'f-acc': 'account', 'f-month': 'month', 'f-method': 'method', 'f-from': 'from', 'f-to': 'to' };
   Object.entries(filters).forEach(([id, key]) => {
     const el = document.getElementById(id);
     if (el) el.addEventListener('change', () => { txFilter[key] = el.value; render(); });
@@ -1191,6 +1469,7 @@ document.addEventListener('click', async (e) => {
   else if (action === 'voice') startVoice();
   else if (action === 'demo') loadDemo();
   else if (action === 'add-tx') txForm(null, false);
+  else if (action === 'quick-add') quickForm(el.dataset.type);
   else if (action === 'edit-tx') { const tx = state.transactions.find((x) => x.id === id); if (tx) txForm(tx, false); }
   else if (action === 'del-tx') confirmDialog(t('confirmDelete'), t('yesDelete'), () => {
     state.transactions = state.transactions.filter((x) => x.id !== id); save(); render();
@@ -1202,7 +1481,7 @@ document.addEventListener('click', async (e) => {
       category: el.dataset.type === 'income' ? 'salary' : 'food',
       merchant: $('#tx-merchant') ? $('#tx-merchant').value : '',
       note: $('#tx-note').value, date: $('#tx-date').value,
-      accountId: $('#tx-account').value, source: $('#tx-source').value
+      paymentMethod: $('#tx-method') ? $('#tx-method').value : 'cash', accountId: $('#tx-account').value, source: $('#tx-source').value
     };
     txForm(cur, false);
   }
@@ -1231,16 +1510,90 @@ document.addEventListener('click', async (e) => {
       [{ id: 'amount', label: t('amount') + ' (' + state.settings.currency + ')', type: 'number', min: 0, step: 'any', value: state.budgets[id] || '' }],
       (v) => { const n = Number(v.amount); if (n > 0) state.budgets[id] = n; else delete state.budgets[id]; save(); closeModal(); render(); });
   }
-  else if (action === 'add-goal') simpleForm(t('goals'), [
-    { id: 'name', label: t('name'), required: true, full: true },
-    { id: 'target', label: t('target'), type: 'number', min: 0, step: 'any', required: true },
-    { id: 'saved', label: t('savedAmt'), type: 'number', min: 0, step: 'any', value: 0 },
-    { id: 'currency', label: t('currency'), options: CURRENCIES, value: state.settings.currency, labelFn: (c) => c }
-  ], (v) => { state.goals.push({ id: uid(), name: v.name.slice(0, 80), target: Math.abs(Number(v.target) || 0), saved: Math.abs(Number(v.saved) || 0), currency: v.currency }); save(); closeModal(); render(); });
+  else if (action === 'add-goal' || action === 'edit-goal') {
+    const g = state.goals.find((x) => x.id === id) || { name: '', target: '', saved: 0, currency: 'EGP', deadline: '' };
+    simpleForm(t('goals'), [
+      { id: 'name', label: t('name'), required: true, full: true, value: g.name },
+      { id: 'target', label: t('target'), type: 'number', min: 0, step: 'any', required: true, value: g.target },
+      { id: 'saved', label: t('savedAmt'), type: 'number', min: 0, step: 'any', value: g.saved },
+      { id: 'deadline', label: t('deadline'), type: 'date', value: g.deadline || '' },
+      { id: 'currency', label: t('currency'), options: CURRENCIES, value: g.currency, labelFn: (c) => c }
+    ], (v) => {
+      const rec = { id: g.id || uid(), name: v.name.slice(0, 80), target: Math.abs(Number(v.target) || 0),
+        saved: Math.abs(Number(v.saved) || 0), currency: v.currency,
+        deadline: /^\d{4}-\d{2}-\d{2}$/.test(v.deadline) ? v.deadline : '' };
+      const i = state.goals.findIndex((x) => x.id === rec.id);
+      if (i >= 0) state.goals[i] = rec; else state.goals.push(rec);
+      save(); closeModal(); render();
+    });
+  }
   else if (action === 'contribute') simpleForm(t('contribute'),
     [{ id: 'amount', label: t('amount'), type: 'number', min: 0, step: 'any', required: true }],
     (v) => { const g = state.goals.find((x) => x.id === id); if (g) g.saved += Math.abs(Number(v.amount) || 0); save(); closeModal(); render(); });
   else if (action === 'del-goal') confirmDialog(t('confirmDelete'), t('yesDelete'), () => { state.goals = state.goals.filter((x) => x.id !== id); save(); render(); });
+  else if (action === 'add-debt' || action === 'edit-debt') {
+    const d = state.debts.find((x) => x.id === id) || { direction: 'owe', person: '', amount: '', paidAmount: 0, currency: 'EGP', dueDate: '', note: '' };
+    simpleForm(t('debts'), [
+      { id: 'direction', label: t('type'), options: [{ id: 'owe', name: t('iOwe') }, { id: 'owed', name: t('owedToMe') }], value: d.direction },
+      { id: 'person', label: t('person'), required: true, value: d.person },
+      { id: 'amount', label: t('amount'), type: 'number', min: 0, step: 'any', required: true, value: d.amount },
+      { id: 'paidAmount', label: t('paidSoFar'), type: 'number', min: 0, step: 'any', value: d.paidAmount || 0 },
+      { id: 'dueDate', label: t('deadline'), type: 'date', value: d.dueDate || '' },
+      { id: 'currency', label: t('currency'), options: CURRENCIES, value: d.currency, labelFn: (c) => c },
+      { id: 'note', label: t('note'), value: d.note || '', full: true }
+    ], (v) => {
+      const amount = Math.abs(Number(v.amount) || 0);
+      const rec = { id: d.id || uid(), direction: v.direction === 'owed' ? 'owed' : 'owe',
+        person: v.person.slice(0, 80), amount,
+        paidAmount: Math.min(amount, Math.abs(Number(v.paidAmount) || 0)),
+        currency: v.currency, dueDate: /^\d{4}-\d{2}-\d{2}$/.test(v.dueDate) ? v.dueDate : '',
+        note: (v.note || '').slice(0, 200) };
+      const i = state.debts.findIndex((x) => x.id === rec.id);
+      if (i >= 0) state.debts[i] = rec; else state.debts.push(rec);
+      save(); closeModal(); render();
+    });
+  }
+  else if (action === 'debt-pay') {
+    const d = state.debts.find((x) => x.id === id);
+    if (d) simpleForm(t('recordPayment') + ' · ' + d.person, [
+      { id: 'amount', label: t('amount') + ' (' + d.currency + ')', type: 'number', min: 0, step: 'any', required: true, value: debtRemaining(d) },
+      { id: 'asTx', label: t('recordAsTx'), checkbox: true, value: false, full: true }
+    ], (v) => {
+      const pay = Math.min(debtRemaining(d), Math.abs(Number(v.amount) || 0));
+      if (pay <= 0) { closeModal(); return; }
+      d.paidAmount = (d.paidAmount || 0) + pay;
+      if (v.asTx) state.transactions.push({
+        id: uid(), type: d.direction === 'owe' ? 'expense' : 'income', amount: pay, currency: d.currency,
+        category: d.direction === 'owe' ? 'other' : 'other_income', merchant: d.person, note: t('debts'),
+        date: todayISO(), paymentMethod: 'cash', accountId: state.accounts[0].id,
+        toAccountId: '', toAmount: null, source: 'debt'
+      });
+      save(); closeModal(); toast(t('saved')); render();
+    });
+  }
+  else if (action === 'del-debt') confirmDialog(t('confirmDelete'), t('yesDelete'), () => { state.debts = state.debts.filter((x) => x.id !== id); save(); render(); });
+  else if (action === 'add-category-manage') {
+    const type = el.dataset.type === 'income' ? 'income' : 'expense';
+    const input = document.getElementById('new-cat-' + type);
+    const name = input ? input.value.trim().slice(0, 60) : '';
+    if (!name) return;
+    state.customCategories[type].push({ id: 'custom_' + uid(), name });
+    save(); render();
+  }
+  else if (action === 'edit-category') {
+    const type = el.dataset.type === 'income' ? 'income' : 'expense';
+    simpleForm(t('editCategory'), [{ id: 'name', label: t('name'), required: true, full: true, value: catLabel(state, id, lang()) }],
+      (v) => {
+        const name = v.name.trim().slice(0, 60); if (!name) return;
+        const custom = state.customCategories[type].find((c) => c.id === id);
+        if (custom) custom.name = name; else state.categoryEdits[id] = name;
+        save(); closeModal(); render();
+      });
+  }
+  else if (action === 'del-category') {
+    const type = el.dataset.type === 'income' ? 'income' : 'expense';
+    confirmDialog(t('catDeleteNote'), t('yesDelete'), () => { deleteCategory(state, type, id); save(); render(); });
+  }
   else if (action === 'add-recurring') simpleForm(t('recurring'), [
     { id: 'name', label: t('name'), required: true, full: true },
     { id: 'amount', label: t('amount'), type: 'number', min: 0, step: 'any', required: true },
@@ -1253,7 +1606,7 @@ document.addEventListener('click', async (e) => {
     const r = state.recurring.find((x) => x.id === id);
     if (r) {
       state.transactions.push({ id: uid(), type: 'expense', amount: r.amount, currency: r.currency, category: r.category,
-        merchant: r.name, note: '', date: todayISO(), accountId: r.accountId, toAccountId: '', toAmount: null, source: 'recurring' });
+        merchant: r.name, note: '', date: todayISO(), paymentMethod: 'cash', accountId: r.accountId, toAccountId: '', toAmount: null, source: 'recurring' });
       r.lastPaidPeriod = todayISO().slice(0, 7);
       save(); toast(t('saved')); render();
     }
@@ -1291,8 +1644,8 @@ document.addEventListener('click', async (e) => {
   else if (action === 'del-liability') confirmDialog(t('confirmDelete'), t('yesDelete'), () => { state.liabilities = state.liabilities.filter((x) => x.id !== id); save(); render(); });
   else if (action === 'export-json') download('finance-tracker-backup.json', JSON.stringify(state, null, 2), 'application/json');
   else if (action === 'export-csv') {
-    const rows = [['date', 'type', 'amount', 'currency', 'category', 'merchant', 'note', 'account']];
-    state.transactions.forEach((x) => rows.push([x.date, x.type, x.amount, x.currency, catLabel(state, x.category, lang()), x.merchant, x.note,
+    const rows = [['date', 'type', 'amount', 'currency', 'category', 'merchant', 'note', 'payment_method', 'account']];
+    state.transactions.forEach((x) => rows.push([x.date, x.type, x.amount, x.currency, catLabel(state, x.category, lang()), x.merchant, x.note, methodLabel(x.paymentMethod, lang()),
       (state.accounts.find((a) => a.id === x.accountId) || {}).name || '']));
     download('finance-tracker.csv', rows.map((r) => r.map(csvCell).join(',')).join('\n'), 'text/csv;charset=utf-8');
   }
@@ -1369,6 +1722,12 @@ if (state.settings.lockEnabled && localStorage.getItem(LOCK_KEY) && sessionStora
   render();
 }
 resetLockTimer();
+try {
+  if (typeof Notification !== 'undefined' && Notification.permission === 'granted' && !locked) {
+    const due = upcomingList().filter((r) => r.remind);
+    if (due.length) new Notification(t('reminders'), { body: due.map((r) => r.name).join('، ') });
+  }
+} catch (e) { /* notifications optional */ }
 if (firebaseConfigured()) loadFirebase().catch(() => { /* guest mode keeps working */ });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 }
