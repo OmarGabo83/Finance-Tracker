@@ -1,0 +1,1374 @@
+'use strict';
+/* Finance Tracker — voice-first personal finance, data stays in your browser. */
+const CURRENCIES = ['EGP', 'SAR', 'AED', 'USD', 'EUR', 'KWD'];
+const CURRENCY_NAMES = {
+  EGP: { ar: 'جنيه', en: 'EGP' }, SAR: { ar: 'ريال', en: 'SAR' }, AED: { ar: 'درهم', en: 'AED' },
+  USD: { ar: 'دولار', en: 'USD' }, EUR: { ar: 'يورو', en: 'EUR' }, KWD: { ar: 'دينار', en: 'KWD' }
+};
+const DEFAULT_RATES = { EGP: 1, SAR: 13, AED: 13.3, USD: 49, EUR: 53, KWD: 159 };
+const CATEGORIES = {
+  expense: [
+    { id: 'food', ar: 'أكل وشرب', en: 'Food & Drink', icon: '🍔', color: '#f97316' },
+    { id: 'transport', ar: 'مواصلات', en: 'Transport', icon: '🚗', color: '#0ea5e9' },
+    { id: 'housing', ar: 'سكن وفواتير', en: 'Housing & Bills', icon: '🏠', color: '#8b5cf6' },
+    { id: 'shopping', ar: 'تسوق', en: 'Shopping', icon: '🛍️', color: '#ec4899' },
+    { id: 'health', ar: 'صحة', en: 'Health', icon: '💊', color: '#ef4444' },
+    { id: 'education', ar: 'تعليم', en: 'Education', icon: '🎓', color: '#14b8a6' },
+    { id: 'entertainment', ar: 'ترفيه', en: 'Entertainment', icon: '🎬', color: '#f59e0b' },
+    { id: 'subscriptions', ar: 'اشتراكات', en: 'Subscriptions', icon: '🔁', color: '#6366f1' },
+    { id: 'other', ar: 'أخرى', en: 'Other', icon: '📦', color: '#94a3b8' }
+  ],
+  income: [
+    { id: 'salary', ar: 'مرتب', en: 'Salary', icon: '💼', color: '#10b981' },
+    { id: 'freelance', ar: 'عمل حر', en: 'Freelance', icon: '🧑‍💻', color: '#0ea5e9' },
+    { id: 'investment', ar: 'استثمار', en: 'Investment', icon: '📈', color: '#f59e0b' },
+    { id: 'other_income', ar: 'أخرى', en: 'Other', icon: '💰', color: '#94a3b8' }
+  ]
+};
+const ACCOUNT_TYPES = {
+  cash: { ar: 'كاش', en: 'Cash', icon: '💵' }, bank: { ar: 'بنك', en: 'Bank', icon: '🏦' },
+  card: { ar: 'بطاقة', en: 'Card', icon: '💳' }, wallet: { ar: 'محفظة إلكترونية', en: 'E-wallet', icon: '📱' }
+};
+const I18N = {
+  ar: {
+    appName: 'Finance Tracker', tagline: 'مصروفاتك بصوتك، وبياناتك عندك',
+    home: 'الرئيسية', transactions: 'المعاملات', ask: 'اسأل فلوسك', plan: 'التخطيط', more: 'المزيد',
+    monthIncome: 'دخل الشهر', monthExpense: 'مصروفات الشهر', balance: 'الفرق', savingsRate: 'نسبة الادخار',
+    voiceTitle: 'سجّل بصوتك', voiceHint: 'اضغط واتكلم، زي: «صرفت 180 جنيه في ستاربكس»',
+    voiceUnsupported: 'المتصفح ده لا يدعم التسجيل الصوتي. اكتب الجملة هنا وهنفهمها بنفس الطريقة.',
+    smartPlaceholder: 'اكتب: صرفت 250 مواصلات', parse: 'افهم وسجّل',
+    smsTitle: 'الصق رسالة البنك', smsHint: 'الصق نص رسالة البنك أو المحفظة وهنستخرج العملية. المتصفح لا يقدر يقرأ رسائلك تلقائيًا، فاللصق هو الطريقة الصريحة. النص الأصلي لا يُحفظ أبدًا.',
+    smsPlaceholder: 'الصق رسالة البنك هنا…', smsParse: 'استخرج العملية',
+    recent: 'آخر المعاملات', seeAll: 'شوف الكل', byCategory: 'المصروفات حسب التصنيف',
+    last6: 'آخر 6 شهور', topMerchants: 'أكتر أماكن صرفت فيها', upcoming: 'قادم هذا الشهر',
+    emptyTitle: 'لسه مفيش بيانات', emptyHint: 'سجّل أول مصروف بصوتك أو بالكتابة، أو جرّب البيانات التجريبية عشان تشوف التطبيق شغال إزاي.',
+    demo: 'بيانات تجريبية للتجربة', addTx: 'إضافة معاملة', expense: 'مصروف', income: 'دخل', transfer: 'تحويل',
+    amount: 'المبلغ', category: 'التصنيف', merchant: 'المكان / الجهة', note: 'ملاحظة', date: 'التاريخ',
+    account: 'الحساب', toAccount: 'إلى حساب', currency: 'العملة', save: 'حفظ', cancel: 'إلغاء',
+    edit: 'تعديل', del: 'حذف', confirmTx: 'راجع العملية قبل الحفظ', saved: 'اتحفظت ✅',
+    search: 'ابحث…', all: 'الكل', budgets: 'ميزانيات التصنيفات', goals: 'أهداف الادخار',
+    recurring: 'فواتير واشتراكات متكررة', accounts: 'الحسابات والمحافظ', netWorth: 'صافي الثروة',
+    settings: 'الإعدادات', add: 'إضافة', remaining: 'فاضل', over: 'عدّيت الحد', nearLimit: 'قربت من الحد',
+    spentOf: 'صرفت', of: 'من', dueDay: 'يوم الاستحقاق', markPaid: 'اتدفعت', paid: 'مدفوعة',
+    target: 'الهدف', savedAmt: 'المدّخر', contribute: 'أضف مبلغ', name: 'الاسم', type: 'النوع',
+    opening: 'الرصيد الافتتاحي', totalBalance: 'إجمالي الأرصدة', assets: 'الأصول', liabilities: 'الالتزامات',
+    gold: 'ذهب (جرام)', certificate: 'شهادات بنكية', otherAsset: 'أصل آخر', grams: 'الجرامات',
+    pricePerGram: 'سعر الجرام', value: 'القيمة', remainingDebt: 'المتبقي', monthlyPay: 'القسط الشهري',
+    askTitle: 'اسأل فلوسك', askHint: 'اسأل عن مصروفاتك وهنرد من بياناتك أنت، من غير ما أي حاجة تطلع بره جهازك.',
+    askPlaceholder: 'صرفت كام الشهر ده؟', askBtn: 'اسأل',
+    language: 'اللغة', theme: 'المظهر', dark: 'داكن', light: 'فاتح', baseCurrency: 'العملة الأساسية',
+    monthStart: 'بداية الشهر المالي (يوم القبض)', rates: 'أسعار الصرف مقابل العملة الأساسية (يدوي)',
+    exportJson: 'تصدير نسخة احتياطية JSON', importJson: 'استيراد نسخة احتياطية', exportCsv: 'تصدير CSV',
+    resetAll: 'مسح كل البيانات', privacy: 'الخصوصية',
+    privacyText: 'كل بياناتك محفوظة في متصفحك على جهازك فقط. مفيش حساب سحابي ولا سيرفر ولا تتبّع. قفل التطبيق قفل محلي على الجهاز، مش حساب على الإنترنت. لو مسحت بيانات المتصفح هتروح البيانات، فخد نسخة احتياطية من وقت للتاني.',
+    lockNow: 'اقفل التطبيق', changePassword: 'تغيير كلمة المرور', autoLock: 'القفل التلقائي بعد خمول (دقائق، 0 = إيقاف)',
+    customCategory: 'تصنيف جديد', addCategory: 'أضف تصنيف', listening: 'بسمعك… اتكلم دلوقتي',
+    micDenied: 'المايكروفون مرفوض. اسمح بيه من إعدادات المتصفح أو اكتب الجملة.',
+    noAmount: 'مش لاقي مبلغ في الجملة. جرّب: «صرفت 180 جنيه في ستاربكس».',
+    confirmDelete: 'متأكد إنك عايز تحذف؟', yesDelete: 'أيوه، احذف',
+    installments: 'أقساط', bill: 'فاتورة', subscription: 'اشتراك',
+    fromAccount: 'من حساب', transferDone: 'تم التحويل ✅'
+  },
+  en: {
+    appName: 'Finance Tracker', tagline: 'Your money by voice, your data stays yours',
+    home: 'Home', transactions: 'Transactions', ask: 'Ask', plan: 'Plan', more: 'More',
+    monthIncome: 'Income this month', monthExpense: 'Spent this month', balance: 'Difference', savingsRate: 'Savings rate',
+    voiceTitle: 'Record by voice', voiceHint: 'Tap and talk, e.g. “spent 180 at Starbucks”',
+    voiceUnsupported: 'This browser does not support voice recognition. Type the sentence and we will parse it the same way.',
+    smartPlaceholder: 'Type: spent 250 on transport', parse: 'Parse & record',
+    smsTitle: 'Paste a bank SMS', smsHint: 'Paste a bank or wallet message and we extract the transaction. A browser cannot read your SMS automatically, so pasting is the honest way. The original text is never stored.',
+    smsPlaceholder: 'Paste the bank SMS here…', smsParse: 'Extract transaction',
+    recent: 'Recent transactions', seeAll: 'See all', byCategory: 'Spending by category',
+    last6: 'Last 6 months', topMerchants: 'Top places you spent at', upcoming: 'Due this month',
+    emptyTitle: 'No data yet', emptyHint: 'Record your first expense by voice or typing, or load demo data to see how it works.',
+    demo: 'Load demo data', addTx: 'Add transaction', expense: 'Expense', income: 'Income', transfer: 'Transfer',
+    amount: 'Amount', category: 'Category', merchant: 'Place / merchant', note: 'Note', date: 'Date',
+    account: 'Account', toAccount: 'To account', currency: 'Currency', save: 'Save', cancel: 'Cancel',
+    edit: 'Edit', del: 'Delete', confirmTx: 'Review before saving', saved: 'Saved ✅',
+    search: 'Search…', all: 'All', budgets: 'Category budgets', goals: 'Savings goals',
+    recurring: 'Recurring bills & subscriptions', accounts: 'Accounts & wallets', netWorth: 'Net worth',
+    settings: 'Settings', add: 'Add', remaining: 'left', over: 'over limit', nearLimit: 'near limit',
+    spentOf: 'Spent', of: 'of', dueDay: 'Due day', markPaid: 'Mark paid', paid: 'Paid',
+    target: 'Target', savedAmt: 'Saved', contribute: 'Add money', name: 'Name', type: 'Type',
+    opening: 'Opening balance', totalBalance: 'Total balances', assets: 'Assets', liabilities: 'Liabilities',
+    gold: 'Gold (grams)', certificate: 'Bank certificates', otherAsset: 'Other asset', grams: 'Grams',
+    pricePerGram: 'Price per gram', value: 'Value', remainingDebt: 'Remaining', monthlyPay: 'Monthly payment',
+    askTitle: 'Ask your money', askHint: 'Ask about your spending; answers come from your own data, nothing leaves your device.',
+    askPlaceholder: 'How much did I spend this month?', askBtn: 'Ask',
+    language: 'Language', theme: 'Theme', dark: 'Dark', light: 'Light', baseCurrency: 'Base currency',
+    monthStart: 'Financial month start (payday)', rates: 'Exchange rates vs base currency (manual)',
+    exportJson: 'Export JSON backup', importJson: 'Import backup', exportCsv: 'Export CSV',
+    resetAll: 'Erase all data', privacy: 'Privacy',
+    privacyText: 'All your data lives in your browser on your device only. No cloud account, no server, no tracking. The app lock is a local device lock, not an online account. Clearing browser data erases it, so export a backup now and then.',
+    lockNow: 'Lock app', changePassword: 'Change password', autoLock: 'Auto-lock after inactivity (minutes, 0 = off)',
+    customCategory: 'New category', addCategory: 'Add category', listening: 'Listening… speak now',
+    micDenied: 'Microphone denied. Allow it in browser settings or type the sentence.',
+    noAmount: 'No amount found. Try: “spent 180 at Starbucks”.',
+    confirmDelete: 'Are you sure you want to delete?', yesDelete: 'Yes, delete',
+    installments: 'Installments', bill: 'Bill', subscription: 'Subscription',
+    fromAccount: 'From account', transferDone: 'Transfer done ✅'
+  }
+};
+
+/* ---------- pure helpers (also unit-tested in Node) ---------- */
+function normalizeDigits(s) {
+  return String(s == null ? '' : s)
+    .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+    .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)));
+}
+function normalizeArabic(s) {
+  return normalizeDigits(s).toLowerCase()
+    .replace(/[إأآا]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي')
+    .replace(/[ً-ٰٟ]/g, '').replace(/\s+/g, ' ').trim();
+}
+const CATEGORY_KEYWORDS = [
+  ['food', ['ستاربكس', 'starbucks', 'قهوه', 'قهوة', 'كافيه', 'مطعم', 'اكل', 'أكل', 'بيتزا', 'برجر', 'فطار', 'غدا', 'عشا', 'سوبر ماركت', 'بقاله', 'restaurant', 'coffee', 'food', 'pizza', 'burger', 'groceries', 'cafe']],
+  ['transport', ['مواصلات', 'اوبر', 'أوبر', 'كريم', 'uber', 'careem', 'بنزين', 'تاكسي', 'مترو', 'اتوبيس', 'أوتوبيس', 'transport', 'taxi', 'fuel', 'gas']],
+  ['housing', ['ايجار', 'إيجار', 'كهربا', 'كهرباء', 'مياه', 'ميه', 'غاز', 'انترنت', 'إنترنت', 'فواتير', 'فاتوره', 'rent', 'electricity', 'water bill', 'internet']],
+  ['shopping', ['تسوق', 'كارفور', 'carrefour', 'امازون', 'amazon', 'ملابس', 'هدوم', 'shopping', 'clothes', 'mall', 'مول']],
+  ['health', ['صيدليه', 'صيدلية', 'دكتور', 'مستشفى', 'علاج', 'pharmacy', 'doctor', 'hospital', 'clinic']],
+  ['education', ['كورس', 'تعليم', 'مدرسه', 'جامعه', 'كتاب', 'course', 'education', 'school', 'book', 'udemy']],
+  ['entertainment', ['سينما', 'ترفيه', 'لعب', 'جيم', 'cinema', 'movie', 'game', 'gym']],
+  ['subscriptions', ['اشتراك', 'نتفليكس', 'netflix', 'سبوتيفاي', 'spotify', 'youtube', 'يوتيوب', 'subscription', 'shahid', 'شاهد', 'watch it', 'واتش ات']]
+];
+function guessCategory(text, type) {
+  const t = normalizeArabic(text);
+  if (type === 'income') {
+    if (/مرتب|راتب|salary|payroll/.test(t)) return 'salary';
+    if (/عمل حر|فريلانس|freelance|مشروع/.test(t)) return 'freelance';
+    if (/استثمار|ارباح|أرباح|توزيعات|investment|dividend/.test(t)) return 'investment';
+    return 'other_income';
+  }
+  for (const [cat, words] of CATEGORY_KEYWORDS) {
+    for (const w of words) if (t.includes(normalizeArabic(w))) return cat;
+  }
+  return 'other';
+}
+const CURRENCY_WORDS = [
+  ['EGP', ['جنيه', 'egp', 'le ', 'ج.م']], ['SAR', ['ريال', 'sar']], ['AED', ['درهم', 'aed']],
+  ['USD', ['دولار', 'usd', '$']], ['EUR', ['يورو', 'eur', '€']], ['KWD', ['دينار', 'kwd']]
+];
+function guessCurrency(text, fallback) {
+  const t = normalizeArabic(text);
+  for (const [code, words] of CURRENCY_WORDS) for (const w of words) if (t.includes(normalizeArabic(w))) return code;
+  return fallback || 'EGP';
+}
+const AR_NUMBER_WORDS = {
+  'واحد': 1, 'اتنين': 2, 'اثنين': 2, 'تلاته': 3, 'ثلاثه': 3, 'اربعه': 4, 'خمسه': 5, 'سته': 6, 'سبعه': 7, 'تمانيه': 8, 'تسعه': 9, 'عشره': 10,
+  'عشرين': 20, 'تلاتين': 30, 'اربعين': 40, 'خمسين': 50, 'ستين': 60, 'سبعين': 70, 'تمانين': 80, 'تسعين': 90,
+  'ميه': 100, 'مائه': 100, 'ميتين': 200, 'تلتميه': 300, 'ربعمية': 400, 'ربعمائه': 400, 'خمسميه': 500, 'ستمية': 600, 'سبعمية': 700, 'تمنمية': 800, 'تسعمية': 900,
+  'الف': 1000, 'ألف': 1000, 'الفين': 2000, 'one': 1, 'two': 2, 'three': 3, 'four': 4, 'five': 5, 'ten': 10, 'twenty': 20, 'fifty': 50, 'hundred': 100, 'thousand': 1000
+};
+function extractAmount(text) {
+  const t = normalizeDigits(text).replace(/,/g, '');
+  const m = t.match(/\d+(?:\.\d+)?/);
+  if (m) { const n = parseFloat(m[0]); if (isFinite(n) && n > 0 && n <= 1e9) return n; }
+  const words = normalizeArabic(text).split(' ');
+  let total = 0, found = false;
+  for (const w of words) {
+    const clean = w.replace(/^و/, '');
+    if (AR_NUMBER_WORDS[w] != null) { total += AR_NUMBER_WORDS[w]; found = true; }
+    else if (AR_NUMBER_WORDS[clean] != null && w.length > 1) { total += AR_NUMBER_WORDS[clean]; found = true; }
+  }
+  return found && total > 0 ? total : null;
+}
+function cleanMerchant(s) {
+  return String(s || '').replace(/[.!؟?،,]+$/g, '').replace(/\s+/g, ' ').trim().slice(0, 80);
+}
+function parseVoiceText(text, fallbackCurrency) {
+  const raw = String(text || '').trim();
+  if (!raw) return null;
+  const amount = extractAmount(raw);
+  if (amount == null) return null;
+  const norm = normalizeArabic(raw);
+  const income = /قبضت|استلمت|جالي|جت لي|دخل|مرتب|راتب|كسبت|received|salary|earned|income|got paid/.test(norm);
+  const type = income ? 'income' : 'expense';
+  let merchant = '';
+  const mAr = raw.match(/(?:في|عند|من|لدى)\s+(.+)$/);
+  const mEn = raw.match(/\b(?:at|from|to)\s+(.+)$/i);
+  if (mAr) merchant = cleanMerchant(mAr[1]);
+  else if (mEn) merchant = cleanMerchant(mEn[1]);
+  merchant = merchant.replace(/[\d٠-٩.,]+/g, '').replace(/جنيه|ريال|درهم|دولار|يورو|دينار|egp|sar|aed|usd|eur|kwd/gi, '').replace(/\s+/g, ' ').trim();
+  if (!merchant) {
+    const catWords = ['مواصلات', 'اكل', 'أكل', 'تسوق', 'اشتراك', 'transport', 'food', 'shopping'];
+    for (const w of catWords) if (norm.includes(normalizeArabic(w))) { merchant = w; break; }
+  }
+  return {
+    type, amount, currency: guessCurrency(raw, fallbackCurrency),
+    category: guessCategory(raw, type), merchant, note: '', date: todayISO(), source: 'voice'
+  };
+}
+function parseSms(text, fallbackCurrency) {
+  const raw = String(text || '').trim();
+  if (!raw) return null;
+  const noBalance = raw.replace(/(الرصيد|رصيدك|balance)[^0-9٠-٩]*[\d٠-٩.,]+/gi, ' ');
+  const amount = extractAmount(noBalance);
+  if (amount == null) return null;
+  const norm = normalizeArabic(raw);
+  const credit = /اضافه|إضافة|ايداع|إيداع|تحويل وارد|استلمت|تم اضافه|credit|deposit|received|salary/.test(norm);
+  const debit = /خصم|شراء|سحب|دفع|debit|purchase|withdrawn|payment|paid/.test(norm);
+  const type = credit && !debit ? 'income' : 'expense';
+  let merchant = '';
+  const m = raw.match(/(?:لدى|عند|من|إلى|الى|at|merchant[:\s]*|from)\s*[:\-]?\s*([^\n.,،]{2,60})/i);
+  if (m) merchant = cleanMerchant(m[1].replace(/[\d٠-٩]{4,}/g, '').trim());
+  let date = todayISO();
+  const dm = normalizeDigits(raw).match(/(\d{4})[-/](\d{1,2})[-/](\d{1,2})/) || normalizeDigits(raw).match(/(\d{1,2})[-/](\d{1,2})[-/](\d{4})/);
+  if (dm) {
+    let y, mo, d;
+    if (dm[1].length === 4) { y = +dm[1]; mo = +dm[2]; d = +dm[3]; } else { d = +dm[1]; mo = +dm[2]; y = +dm[3]; }
+    if (y >= 2000 && y <= 2100 && mo >= 1 && mo <= 12 && d >= 1 && d <= 31) {
+      date = y + '-' + String(mo).padStart(2, '0') + '-' + String(d).padStart(2, '0');
+    }
+  }
+  return {
+    type, amount, currency: guessCurrency(raw, fallbackCurrency),
+    category: guessCategory(raw, type), merchant, note: '', date, source: 'sms'
+  };
+}
+function todayISO(d) {
+  const x = d ? new Date(d) : new Date();
+  return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0');
+}
+function periodRange(dateISO, monthStartDay) {
+  const d = new Date(dateISO + 'T12:00:00');
+  const startDay = Math.min(Math.max(1, monthStartDay || 1), 28);
+  let start = new Date(d.getFullYear(), d.getMonth(), startDay);
+  if (d.getDate() < startDay) start = new Date(d.getFullYear(), d.getMonth() - 1, startDay);
+  const end = new Date(start.getFullYear(), start.getMonth() + 1, startDay);
+  return { start: todayISO(start), end: todayISO(new Date(end.getTime() - 86400000)) };
+}
+function prevPeriodRange(dateISO, monthStartDay) {
+  const cur = periodRange(dateISO, monthStartDay);
+  const before = new Date(cur.start + 'T12:00:00');
+  before.setDate(before.getDate() - 1);
+  return periodRange(todayISO(before), monthStartDay);
+}
+function convert(amount, currency, state) {
+  const base = state.settings.currency;
+  if (currency === base) return amount;
+  const rates = state.settings.rates || DEFAULT_RATES;
+  const rFrom = rates[currency] || 1, rBase = rates[base] || 1;
+  return amount * rFrom / rBase;
+}
+function txInPeriod(tx, range) { return tx.date >= range.start && tx.date <= range.end; }
+function sumTx(state, range, type) {
+  return state.transactions.filter((t) => t.type === type && txInPeriod(t, range))
+    .reduce((s, t) => s + convert(t.amount, t.currency, state), 0);
+}
+function categoryTotals(state, range) {
+  const map = {};
+  state.transactions.filter((t) => t.type === 'expense' && txInPeriod(t, range))
+    .forEach((t) => { map[t.category] = (map[t.category] || 0) + convert(t.amount, t.currency, state); });
+  return Object.entries(map).map(([category, total]) => ({ category, total })).sort((a, b) => b.total - a.total);
+}
+function merchantTotals(state, range) {
+  const map = {};
+  state.transactions.filter((t) => t.type === 'expense' && txInPeriod(t, range) && t.merchant)
+    .forEach((t) => { map[t.merchant] = (map[t.merchant] || 0) + convert(t.amount, t.currency, state); });
+  return Object.entries(map).map(([merchant, total]) => ({ merchant, total })).sort((a, b) => b.total - a.total);
+}
+function accountBalance(state, account) {
+  let bal = account.opening || 0;
+  for (const t of state.transactions) {
+    if (t.type === 'income' && t.accountId === account.id) bal += t.amount;
+    else if (t.type === 'expense' && t.accountId === account.id) bal -= t.amount;
+    else if (t.type === 'transfer') {
+      if (t.accountId === account.id) bal -= t.amount;
+      if (t.toAccountId === account.id) bal += (t.toAmount != null ? t.toAmount : t.amount);
+    }
+  }
+  return bal;
+}
+function netWorth(state) {
+  const accounts = state.accounts.reduce((s, a) => s + convert(accountBalance(state, a), a.currency, state), 0);
+  const assets = (state.assets || []).reduce((s, a) => {
+    const v = a.kind === 'gold' ? (a.grams || 0) * (a.pricePerGram || 0) : (a.value || 0);
+    return s + convert(v, a.currency || state.settings.currency, state);
+  }, 0);
+  const liabilities = (state.liabilities || []).reduce((s, l) => s + convert(l.remaining || 0, l.currency || state.settings.currency, state), 0);
+  return { accounts, assets, liabilities, total: accounts + assets - liabilities };
+}
+function fmt(amount, currency, lang) {
+  const n = Math.round((amount + Number.EPSILON) * 100) / 100;
+  const s = n.toLocaleString(lang === 'ar' ? 'ar-EG' : 'en-US', { maximumFractionDigits: 2 });
+  const name = (CURRENCY_NAMES[currency] || {})[lang === 'ar' ? 'ar' : 'en'] || currency;
+  return s + ' ' + name;
+}
+function catLabel(state, catId, lang) {
+  for (const list of [CATEGORIES.expense, CATEGORIES.income]) {
+    const c = list.find((x) => x.id === catId);
+    if (c) return c[lang] || c.ar;
+  }
+  const custom = ((state.customCategories || {}).expense || []).concat((state.customCategories || {}).income || [])
+    .find((x) => x.id === catId);
+  return custom ? custom.name : catId;
+}
+function answerQuestion(question, state, nowISO) {
+  const q = normalizeArabic(question);
+  const ar = /[؀-ۿ]/.test(question);
+  const lang = ar ? 'ar' : 'en';
+  const cur = state.settings.currency;
+  const range = periodRange(nowISO || todayISO(), state.settings.monthStartDay);
+  const prev = prevPeriodRange(nowISO || todayISO(), state.settings.monthStartDay);
+  const spent = sumTx(state, range, 'expense');
+  const income = sumTx(state, range, 'income');
+  const cats = categoryTotals(state, range);
+  const F = (n) => fmt(n, cur, lang);
+  const breakdownCats = cats.slice(0, 5).map((c) => ({ label: catLabel(state, c.category, lang), amount: c.total }));
+  // budget remaining for a named category
+  const allCats = CATEGORIES.expense.concat(((state.customCategories || {}).expense || []).map((c) => ({ id: c.id, ar: c.name, en: c.name })));
+  for (const c of allCats) {
+    const nameHit = q.includes(normalizeArabic(c.ar)) || q.includes(c.en.toLowerCase()) ||
+      normalizeArabic(c.ar).split(' ').some((w) => w.length >= 3 && q.includes(w));
+    if (nameHit && /فاضل|باقي|ميزانيه|ميزانية|budget|left|remaining/.test(q)) {
+      const budget = (state.budgets || {})[c.id];
+      const used = (cats.find((x) => x.category === c.id) || {}).total || 0;
+      if (budget == null) return { text: ar ? 'لسه محددتش ميزانية لتصنيف ' + c.ar + '. حددها من تبويب التخطيط.' : 'No budget set for ' + c.en + ' yet. Set it in the Plan tab.', breakdown: [] };
+      const left = budget - used;
+      return {
+        text: ar ? (left >= 0 ? 'فاضل لك ' + F(left) + ' في ميزانية ' + c.ar + ' (صرفت ' + F(used) + ' من ' + F(budget) + ').'
+                               : 'عدّيت ميزانية ' + c.ar + ' بـ' + F(-left) + ' (صرفت ' + F(used) + ' من ' + F(budget) + ').')
+                 : (left >= 0 ? 'You have ' + F(left) + ' left in your ' + c.en + ' budget (spent ' + F(used) + ' of ' + F(budget) + ').'
+                               : 'You are ' + F(-left) + ' over your ' + c.en + ' budget (spent ' + F(used) + ' of ' + F(budget) + ').'),
+        breakdown: [{ label: ar ? 'المصروف' : 'Spent', amount: used }, { label: ar ? 'الميزانية' : 'Budget', amount: budget }]
+      };
+    }
+  }
+  if (/اكتر تصنيف|أكتر تصنيف|top category|biggest category|most.*categor/.test(q)) {
+    if (!cats.length) return { text: ar ? 'لسه مفيش مصروفات الشهر ده.' : 'No expenses this month yet.', breakdown: [] };
+    return { text: ar ? 'أكتر تصنيف صرفت فيه هو ' + catLabel(state, cats[0].category, lang) + ' بـ' + F(cats[0].total) + '.'
+                       : 'Your top spending category is ' + catLabel(state, cats[0].category, lang) + ' at ' + F(cats[0].total) + '.', breakdown: breakdownCats };
+  }
+  if (/اكتر مكان|أكتر مكان|top merchant|where.*spend|فين صرفت/.test(q)) {
+    const ms = merchantTotals(state, range);
+    if (!ms.length) return { text: ar ? 'لسه مفيش أماكن مسجلة الشهر ده.' : 'No merchants recorded this month yet.', breakdown: [] };
+    return { text: ar ? 'أكتر مكان صرفت فيه هو ' + ms[0].merchant + ' بـ' + F(ms[0].total) + '.'
+                       : 'You spent most at ' + ms[0].merchant + ' (' + F(ms[0].total) + ').',
+             breakdown: ms.slice(0, 5).map((m) => ({ label: m.merchant, amount: m.total })) };
+  }
+  if (/الشهر اللي فات|مقارنه|مقارنة|last month|compare/.test(q)) {
+    const prevSpent = sumTx(state, prev, 'expense');
+    const diff = spent - prevSpent;
+    return { text: ar ? 'صرفت الشهر ده ' + F(spent) + '، والشهر اللي فات ' + F(prevSpent) + '، يعني ' + (diff > 0 ? 'زيادة ' + F(diff) : diff < 0 ? 'أقل بـ' + F(-diff) : 'نفس المبلغ') + '.'
+                       : 'You spent ' + F(spent) + ' this month vs ' + F(prevSpent) + ' last month (' + (diff > 0 ? F(diff) + ' more' : diff < 0 ? F(-diff) + ' less' : 'the same') + ').',
+             breakdown: [{ label: ar ? 'الشهر ده' : 'This month', amount: spent }, { label: ar ? 'الشهر اللي فات' : 'Last month', amount: prevSpent }] };
+  }
+  if (/دخلي|دخل|قبضت|income|earn|salary/.test(q)) {
+    return { text: ar ? 'دخلك الشهر ده ' + F(income) + '.' : 'Your income this month is ' + F(income) + '.', breakdown: [] };
+  }
+  if (/صافي|ثروه|ثروة|net worth/.test(q)) {
+    const nw = netWorth(state);
+    return { text: ar ? 'صافي ثروتك ' + F(nw.total) + ' (أرصدة ' + F(nw.accounts) + ' + أصول ' + F(nw.assets) + ' − التزامات ' + F(nw.liabilities) + ').'
+                       : 'Your net worth is ' + F(nw.total) + ' (balances ' + F(nw.accounts) + ' + assets ' + F(nw.assets) + ' − liabilities ' + F(nw.liabilities) + ').',
+             breakdown: [{ label: ar ? 'الأرصدة' : 'Balances', amount: nw.accounts }, { label: ar ? 'الأصول' : 'Assets', amount: nw.assets }, { label: ar ? 'الالتزامات' : 'Liabilities', amount: nw.liabilities }] };
+  }
+  if (/ادخر|ادخار|save|saving/.test(q)) {
+    const rate = income > 0 ? Math.max(0, Math.round((income - spent) / income * 100)) : 0;
+    return { text: ar ? 'الفرق بين دخلك ومصروفاتك الشهر ده ' + F(income - spent) + '، ونسبة ادخارك ' + rate + '٪.'
+                       : 'You kept ' + F(income - spent) + ' this month, a ' + rate + '% savings rate.',
+             breakdown: [{ label: ar ? 'الدخل' : 'Income', amount: income }, { label: ar ? 'المصروفات' : 'Expenses', amount: spent }] };
+  }
+  if (/صرفت|مصروف|مصروفات|spent|spend|expenses/.test(q)) {
+    return { text: ar ? 'صرفت الشهر ده ' + F(spent) + '.' : 'You spent ' + F(spent) + ' this month.', breakdown: breakdownCats };
+  }
+  if (/رصيد|معايا|balance|how much.*have/.test(q)) {
+    const nw = netWorth(state);
+    return { text: ar ? 'إجمالي أرصدة حساباتك ' + F(nw.accounts) + '.' : 'Your total account balances are ' + F(nw.accounts) + '.', breakdown: [] };
+  }
+  return {
+    text: ar ? 'مش فاهم السؤال ده لسه. جرّب تسأل: «صرفت كام الشهر ده؟» أو «أكتر تصنيف صرفت فيه؟» أو «فاضل كام في ميزانية الأكل؟»'
+             : 'I do not understand that yet. Try: “How much did I spend this month?” or “What is my top category?”',
+    breakdown: []
+  };
+}
+function csvCell(v) {
+  let s = String(v == null ? '' : v);
+  if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+  return '"' + s.replace(/"/g, '""') + '"';
+}
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = { parseVoiceText, parseSms, answerQuestion, normalizeArabic, extractAmount, guessCategory, periodRange, csvCell, netWorth, accountBalance };
+}
+
+/* ---------- browser app ---------- */
+if (typeof document !== 'undefined') {
+const $ = (s, r) => (r || document).querySelector(s);
+const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 9);
+const GUEST_KEY = 'ft.guest.v1';
+const LOCK_KEY = 'ft.lock.v1';
+let state = null;
+let view = 'home';
+let txFilter = { q: '', type: 'all', category: 'all', account: 'all', month: '' };
+let askAnswer = null;
+let authUser = null;          // {uid,email} when signed in
+let firebaseCtx = null;       // loaded SDK handles
+let syncTimer = null;
+let locked = false;
+let lockTimer = null;
+
+function defaultState() {
+  return {
+    version: 1,
+    settings: { lang: 'ar', theme: 'dark', currency: 'EGP', monthStartDay: 1, rates: Object.assign({}, DEFAULT_RATES), autoLockMin: 5, lockEnabled: false },
+    accounts: [{ id: 'cash', name: 'كاش', type: 'cash', currency: 'EGP', opening: 0 }],
+    transactions: [], budgets: {}, goals: [], recurring: [], assets: [], liabilities: [],
+    customCategories: { expense: [], income: [] }
+  };
+}
+function sanitizeState(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const s = defaultState();
+  const str = (v, max) => typeof v === 'string' ? v.slice(0, max || 120) : '';
+  const num = (v, max) => { const n = Number(v); return isFinite(n) && Math.abs(n) <= (max || 1e9) ? n : 0; };
+  const arr = (v, max) => Array.isArray(v) ? v.slice(0, max || 5000) : [];
+  if (raw.settings && typeof raw.settings === 'object') {
+    const st = raw.settings;
+    s.settings.lang = st.lang === 'en' ? 'en' : 'ar';
+    s.settings.theme = st.theme === 'light' ? 'light' : 'dark';
+    s.settings.currency = CURRENCIES.includes(st.currency) ? st.currency : 'EGP';
+    s.settings.monthStartDay = Math.min(28, Math.max(1, parseInt(st.monthStartDay, 10) || 1));
+    s.settings.autoLockMin = Math.min(120, Math.max(0, parseInt(st.autoLockMin, 10) || 0));
+    s.settings.lockEnabled = st.lockEnabled === true;
+    if (st.rates && typeof st.rates === 'object') for (const c of CURRENCIES) {
+      const r = Number(st.rates[c]); if (isFinite(r) && r > 0 && r < 1e6) s.settings.rates[c] = r;
+    }
+  }
+  s.accounts = arr(raw.accounts, 100).filter((a) => a && typeof a === 'object').map((a) => ({
+    id: str(a.id, 40) || uid(), name: str(a.name, 60) || 'حساب',
+    type: ACCOUNT_TYPES[a.type] ? a.type : 'cash',
+    currency: CURRENCIES.includes(a.currency) ? a.currency : 'EGP', opening: num(a.opening)
+  }));
+  if (!s.accounts.length) s.accounts = defaultState().accounts;
+  const accIds = new Set(s.accounts.map((a) => a.id));
+  s.transactions = arr(raw.transactions, 20000).filter((t) => t && typeof t === 'object' && Number(t.amount) > 0).map((t) => ({
+    id: str(t.id, 40) || uid(),
+    type: ['expense', 'income', 'transfer'].includes(t.type) ? t.type : 'expense',
+    amount: Math.min(1e9, Math.abs(num(t.amount))),
+    currency: CURRENCIES.includes(t.currency) ? t.currency : 'EGP',
+    category: str(t.category, 60) || 'other',
+    merchant: str(t.merchant, 80), note: str(t.note, 200),
+    date: /^\d{4}-\d{2}-\d{2}$/.test(t.date) ? t.date : todayISO(),
+    accountId: accIds.has(t.accountId) ? t.accountId : s.accounts[0].id,
+    toAccountId: accIds.has(t.toAccountId) ? t.toAccountId : '',
+    toAmount: t.toAmount != null ? Math.abs(num(t.toAmount)) : null,
+    source: ['voice', 'sms', 'manual', 'recurring', 'demo'].includes(t.source) ? t.source : 'manual'
+  }));
+  if (raw.budgets && typeof raw.budgets === 'object') for (const [k, v] of Object.entries(raw.budgets).slice(0, 100)) {
+    const n = Number(v); if (isFinite(n) && n > 0 && n <= 1e9) s.budgets[str(k, 60)] = n;
+  }
+  s.goals = arr(raw.goals, 100).filter((g) => g && typeof g === 'object').map((g) => ({
+    id: str(g.id, 40) || uid(), name: str(g.name, 80), target: Math.abs(num(g.target)),
+    saved: Math.abs(num(g.saved)), currency: CURRENCIES.includes(g.currency) ? g.currency : 'EGP'
+  }));
+  s.recurring = arr(raw.recurring, 200).filter((r) => r && typeof r === 'object').map((r) => ({
+    id: str(r.id, 40) || uid(), name: str(r.name, 80), amount: Math.abs(num(r.amount)),
+    currency: CURRENCIES.includes(r.currency) ? r.currency : 'EGP',
+    category: str(r.category, 60) || 'subscriptions',
+    accountId: accIds.has(r.accountId) ? r.accountId : s.accounts[0].id,
+    dueDay: Math.min(31, Math.max(1, parseInt(r.dueDay, 10) || 1)),
+    kind: ['bill', 'subscription', 'installment'].includes(r.kind) ? r.kind : 'bill',
+    lastPaidPeriod: str(r.lastPaidPeriod, 20)
+  }));
+  s.assets = arr(raw.assets, 100).filter((a) => a && typeof a === 'object').map((a) => ({
+    id: str(a.id, 40) || uid(), name: str(a.name, 80),
+    kind: ['gold', 'certificate', 'other'].includes(a.kind) ? a.kind : 'other',
+    grams: Math.abs(num(a.grams, 1e6)), pricePerGram: Math.abs(num(a.pricePerGram)),
+    value: Math.abs(num(a.value)), currency: CURRENCIES.includes(a.currency) ? a.currency : 'EGP'
+  }));
+  s.liabilities = arr(raw.liabilities, 100).filter((l) => l && typeof l === 'object').map((l) => ({
+    id: str(l.id, 40) || uid(), name: str(l.name, 80), remaining: Math.abs(num(l.remaining)),
+    monthly: Math.abs(num(l.monthly)), currency: CURRENCIES.includes(l.currency) ? l.currency : 'EGP'
+  }));
+  if (raw.customCategories && typeof raw.customCategories === 'object') {
+    for (const kind of ['expense', 'income']) {
+      s.customCategories[kind] = arr(raw.customCategories[kind], 50)
+        .filter((c) => c && typeof c === 'object' && str(c.name, 60))
+        .map((c) => ({ id: str(c.id, 60) || ('custom_' + uid()), name: str(c.name, 60) }));
+    }
+  }
+  return s;
+}
+function loadLocal(key) {
+  try { const raw = localStorage.getItem(key); return raw ? sanitizeState(JSON.parse(raw)) : null; }
+  catch (e) { return null; }
+}
+function currentKey() { return authUser ? 'ft.synced.' + authUser.uid : GUEST_KEY; }
+function save() {
+  try { localStorage.setItem(currentKey(), JSON.stringify(state)); } catch (e) { /* storage full */ }
+  if (authUser && firebaseCtx) {
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(syncToCloud, 800);
+  }
+}
+async function syncToCloud() {
+  if (!authUser || !firebaseCtx) return;
+  try {
+    const { db, doc, setDoc } = firebaseCtx;
+    await setDoc(doc(db, 'users', authUser.uid, 'data', 'state'), {
+      state: JSON.parse(JSON.stringify(state)), updatedAt: Date.now()
+    });
+  } catch (e) { toast(t('syncFail')); }
+}
+function mergeStates(local, cloud) {
+  // Deterministic merge: union by id (cloud wins on same id), budgets cloud wins,
+  // settings from cloud if it has data, else local. Documented in README.
+  if (!cloud) return local;
+  if (!local) return cloud;
+  const union = (a, b) => { const m = new Map(); (a || []).forEach((x) => m.set(x.id, x)); (b || []).forEach((x) => m.set(x.id, x)); return [...m.values()]; };
+  const merged = sanitizeState({
+    settings: cloud.transactions.length || cloud.accounts.length > 1 ? cloud.settings : local.settings,
+    accounts: union(local.accounts, cloud.accounts),
+    transactions: union(local.transactions, cloud.transactions),
+    budgets: Object.assign({}, local.budgets, cloud.budgets),
+    goals: union(local.goals, cloud.goals),
+    recurring: union(local.recurring, cloud.recurring),
+    assets: union(local.assets, cloud.assets),
+    liabilities: union(local.liabilities, cloud.liabilities),
+    customCategories: {
+      expense: union(local.customCategories.expense, cloud.customCategories.expense),
+      income: union(local.customCategories.income, cloud.customCategories.income)
+    }
+  });
+  return merged || cloud;
+}
+const t = (k) => (I18N[state.settings.lang] || I18N.ar)[k] || I18N.ar[k] || k;
+const lang = () => state.settings.lang;
+const F = (n, cur) => fmt(n, cur || state.settings.currency, lang());
+function catInfo(catId) {
+  for (const list of [CATEGORIES.expense, CATEGORIES.income]) { const c = list.find((x) => x.id === catId); if (c) return c; }
+  return { id: catId, ar: catLabel(state, catId, 'ar'), en: catLabel(state, catId, 'en'), icon: '🏷️', color: '#94a3b8' };
+}
+function toast(msg) {
+  const el = $('#toast'); el.innerHTML = '<span></span>'; el.firstChild.textContent = msg;
+  el.classList.add('show'); setTimeout(() => el.classList.remove('show'), 2600);
+}
+function applyThemeLang() {
+  document.documentElement.lang = lang();
+  document.documentElement.dir = lang() === 'ar' ? 'rtl' : 'ltr';
+  document.documentElement.dataset.theme = state.settings.theme;
+}
+Object.assign(I18N.ar, {
+  syncFail: 'تعذّرت المزامنة، بياناتك محفوظة على الجهاز وهتتزامن لما النت يرجع',
+  login: 'تسجيل الدخول', loginTitle: 'أهلًا بيك في Finance Tracker',
+  loginSub: 'سجّل دخولك عشان بياناتك تتزامن بين أجهزتك، أو كمّل كضيف وبياناتك هتفضل في متصفحك بس.',
+  google: 'الدخول بحساب Google', email: 'البريد الإلكتروني', password: 'كلمة المرور',
+  signIn: 'دخول', createAccount: 'إنشاء حساب', forgot: 'نسيت كلمة المرور؟',
+  guest: 'المتابعة كضيف (بدون حساب)', or: 'أو',
+  inAppBrowser: 'الدخول بـGoogle لا يعمل داخل متصفح فيسبوك/إنستجرام. استخدم البريد وكلمة المرور هنا، أو افتح الرابط في متصفح عادي.',
+  syncSoon: 'المزامنة السحابية هتتفعل قريبًا. دلوقتي تقدر تستخدم التطبيق كضيف وبياناتك محفوظة في متصفحك.',
+  authError: 'حصلت مشكلة في تسجيل الدخول. راجع البيانات وحاول تاني.',
+  weakPassword: 'كلمة المرور لازم تكون 8 حروف على الأقل.',
+  resetSent: 'لو البريد ده مسجل، هيوصلك رابط إعادة تعيين كلمة المرور.',
+  signOut: 'تسجيل الخروج', signedInAs: 'مسجل دخول بـ', guestMode: 'وضع الضيف: البيانات في متصفحك فقط',
+  deleteCloud: 'حذف بياناتي السحابية', deleteAccount: 'حذف الحساب نهائيًا',
+  pinLock: 'قفل إضافي برقم سري (اختياري)', pinSet: 'تعيين الرقم السري', pinOff: 'إيقاف القفل',
+  pinEnter: 'ادخل الرقم السري', pinWrong: 'رقم سري غلط', unlock: 'فتح',
+  pinHint: 'قفل محلي على الجهاز ده بس، فوق حسابك. لو نسيته، الحل الوحيد مسح بيانات التطبيق من الجهاز.',
+  wipe: 'مسح بيانات التطبيق من الجهاز', confirmWipe: 'متأكد؟ كل البيانات المحلية هتتمسح ومش هترجع.',
+  importOk: 'تم الاستيراد ✅', importBad: 'الملف غير صالح أو كبير جدًا.',
+  dueSoon: 'مستحق', today: 'النهاردة'
+});
+Object.assign(I18N.en, {
+  syncFail: 'Sync failed; data is saved on this device and will sync when you are back online',
+  login: 'Sign in', loginTitle: 'Welcome to Finance Tracker',
+  loginSub: 'Sign in to sync your data across devices, or continue as guest and keep data in this browser only.',
+  google: 'Continue with Google', email: 'Email', password: 'Password',
+  signIn: 'Sign in', createAccount: 'Create account', forgot: 'Forgot password?',
+  guest: 'Continue as guest (no account)', or: 'or',
+  inAppBrowser: 'Google sign-in does not work inside the Facebook/Instagram browser. Use email and password here, or open the link in a regular browser.',
+  syncSoon: 'Cloud sync will be activated soon. For now you can use the app as a guest; data stays in your browser.',
+  authError: 'Sign-in failed. Check your details and try again.',
+  weakPassword: 'Password must be at least 8 characters.',
+  resetSent: 'If that email is registered, a password reset link is on its way.',
+  signOut: 'Sign out', signedInAs: 'Signed in as', guestMode: 'Guest mode: data stays in this browser',
+  deleteCloud: 'Delete my cloud data', deleteAccount: 'Delete account permanently',
+  pinLock: 'Extra PIN lock (optional)', pinSet: 'Set PIN', pinOff: 'Turn off lock',
+  pinEnter: 'Enter your PIN', pinWrong: 'Wrong PIN', unlock: 'Unlock',
+  pinHint: 'A local lock on this device only, on top of your account. If you forget it, the only recovery is wiping app data on this device.',
+  wipe: 'Wipe app data on this device', confirmWipe: 'Are you sure? All local data will be erased permanently.',
+  importOk: 'Imported ✅', importBad: 'Invalid or oversized file.',
+  dueSoon: 'Due', today: 'today'
+});
+
+function txRow(tx) {
+  const c = catInfo(tx.category);
+  const acc = state.accounts.find((a) => a.id === tx.accountId);
+  const sign = tx.type === 'income' ? '+' : tx.type === 'expense' ? '−' : '⇄';
+  const cls = tx.type === 'income' ? 'in' : tx.type === 'expense' ? 'out' : '';
+  const title = tx.merchant || (tx.type === 'transfer' ? t('transfer') : catLabel(state, tx.category, lang()));
+  return '<div class="tx"><div class="cat-ic" aria-hidden="true">' + esc(tx.type === 'transfer' ? '🔄' : c.icon) + '</div>' +
+    '<div class="main"><div class="title">' + esc(title) + '</div>' +
+    '<div class="meta">' + esc(catLabel(state, tx.category, lang())) + ' · ' + esc(tx.date) + (acc ? ' · ' + esc(acc.name) : '') + (tx.note ? ' · ' + esc(tx.note) : '') + '</div></div>' +
+    '<div class="amt ' + cls + '">' + sign + ' ' + esc(F(tx.amount, tx.currency)) + '</div>' +
+    '<button class="icon-btn" data-action="edit-tx" data-id="' + esc(tx.id) + '" aria-label="' + esc(t('edit')) + '">✏️</button></div>';
+}
+function donut(cats) {
+  const total = cats.reduce((s, c) => s + c.total, 0);
+  if (!total) return '<p class="muted">' + esc(t('emptyTitle')) + '</p>';
+  let acc = 0; const R = 70, CIRC = 2 * Math.PI * R;
+  const segs = cats.map((c) => {
+    const frac = c.total / total;
+    const seg = '<circle cx="90" cy="90" r="' + R + '" fill="none" stroke="' + esc(catInfo(c.category).color) +
+      '" stroke-width="26" stroke-dasharray="' + (frac * CIRC).toFixed(1) + ' ' + CIRC.toFixed(1) +
+      '" stroke-dashoffset="' + (-acc * CIRC).toFixed(1) + '" transform="rotate(-90 90 90)"/>';
+    acc += frac; return seg;
+  }).join('');
+  const legend = cats.map((c) => '<div class="li"><span class="dot" style="background:' + esc(catInfo(c.category).color) + '"></span>' +
+    '<span style="flex:1">' + esc(catLabel(state, c.category, lang())) + '</span><strong>' + esc(F(c.total)) + '</strong></div>').join('');
+  return '<div class="donut-wrap"><svg width="180" height="180" viewBox="0 0 180 180" role="img" aria-label="' + esc(t('byCategory')) + '">' + segs +
+    '<text x="90" y="86" text-anchor="middle" fill="currentColor" font-size="15" font-weight="800">' + esc(F(total)) + '</text>' +
+    '<text x="90" y="108" text-anchor="middle" fill="currentColor" font-size="11" opacity=".7">' + esc(t('monthExpense')) + '</text></svg>' +
+    '<div class="legend">' + legend + '</div></div>';
+}
+function bars6() {
+  const months = [];
+  const now = new Date();
+  for (let i = 5; i >= 0; i--) {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 15);
+    const range = periodRange(todayISO(d), state.settings.monthStartDay);
+    months.push({ label: d.toLocaleDateString(lang() === 'ar' ? 'ar-EG' : 'en-US', { month: 'short' }),
+      inc: sumTx(state, range, 'income'), exp: sumTx(state, range, 'expense') });
+  }
+  const max = Math.max(1, ...months.map((m) => Math.max(m.inc, m.exp)));
+  return '<div class="bars">' + months.map((m) =>
+    '<div class="bar-col"><div class="bar-pair">' +
+    '<div class="bar inc" style="height:' + Math.max(2, m.inc / max * 110) + 'px" title="' + esc(F(m.inc)) + '"></div>' +
+    '<div class="bar exp" style="height:' + Math.max(2, m.exp / max * 110) + 'px" title="' + esc(F(m.exp)) + '"></div></div>' +
+    '<div class="bl">' + esc(m.label) + '</div></div>').join('') + '</div>' +
+    '<p class="small muted">🟢 ' + esc(t('income')) + ' · 🔴 ' + esc(t('expense')) + '</p>';
+}
+function upcomingList() {
+  const now = new Date();
+  const period = todayISO(now).slice(0, 7);
+  return state.recurring.map((r) => {
+    const paid = r.lastPaidPeriod === period;
+    const daysLeft = r.dueDay - now.getDate();
+    return Object.assign({}, r, { paid, daysLeft });
+  }).sort((a, b) => a.dueDay - b.dueDay);
+}
+function viewHome() {
+  const range = periodRange(todayISO(), state.settings.monthStartDay);
+  const income = sumTx(state, range, 'income'), spent = sumTx(state, range, 'expense');
+  const rate = income > 0 ? Math.max(0, Math.round((income - spent) / income * 100)) : 0;
+  const cats = categoryTotals(state, range);
+  const merchants = merchantTotals(state, range).slice(0, 5);
+  const recent = [...state.transactions].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 6);
+  const upcoming = upcomingList().filter((r) => !r.paid).slice(0, 4);
+  const voiceSupported = !!(window.SpeechRecognition || window.webkitSpeechRecognition);
+  let h = '<section class="card hero"><p class="muted" style="margin:0">' + esc(range.start) + ' ← ' + esc(range.end) + '</p>' +
+    '<div class="hero-grid">' +
+    '<div class="stat"><div class="label">' + esc(t('monthIncome')) + '</div><div class="value">' + esc(F(income)) + '</div></div>' +
+    '<div class="stat"><div class="label">' + esc(t('monthExpense')) + '</div><div class="value">' + esc(F(spent)) + '</div></div>' +
+    '<div class="stat"><div class="label">' + esc(t('balance')) + '</div><div class="value">' + esc(F(income - spent)) + '</div></div>' +
+    '<div class="stat"><div class="label">' + esc(t('savingsRate')) + '</div><div class="value">' + rate + '٪</div></div>' +
+    '</div></section>';
+  h += '<section class="card voice-box"><h2>🎙️ ' + esc(t('voiceTitle')) + '</h2>' +
+    (voiceSupported
+      ? '<button class="mic" id="mic-btn" data-action="voice" aria-label="' + esc(t('voiceTitle')) + '">🎙️</button>' +
+        '<p class="transcript" id="transcript"></p><p class="muted small">' + esc(t('voiceHint')) + '</p>'
+      : '<p class="notice">' + esc(t('voiceUnsupported')) + '</p>') +
+    '<form id="smart-form" class="row" style="margin-top:12px"><input type="text" id="smart-input" style="flex:1" placeholder="' + esc(t('smartPlaceholder')) + '" aria-label="' + esc(t('smartPlaceholder')) + '">' +
+    '<button class="btn" type="submit">' + esc(t('parse')) + '</button></form></section>';
+  h += '<section class="card"><h2>💬 ' + esc(t('smsTitle')) + '</h2><p class="muted small">' + esc(t('smsHint')) + '</p>' +
+    '<label for="sms-input">' + esc(t('smsTitle')) + '</label><textarea id="sms-input" placeholder="' + esc(t('smsPlaceholder')) + '"></textarea>' +
+    '<div class="row" style="margin-top:10px"><button class="btn secondary" data-action="parse-sms">' + esc(t('smsParse')) + '</button></div></section>';
+  if (!state.transactions.length) {
+    h += '<section class="card empty"><div class="big">🧾</div><h2>' + esc(t('emptyTitle')) + '</h2><p>' + esc(t('emptyHint')) + '</p>' +
+      '<button class="btn secondary" data-action="demo">' + esc(t('demo')) + '</button></section>';
+  }
+  if (upcoming.length) {
+    h += '<section class="card"><h2>⏰ ' + esc(t('upcoming')) + '</h2>' + upcoming.map((r) =>
+      '<div class="list-row"><div class="main"><strong>' + esc(r.name) + '</strong> <span class="badge ' + (r.daysLeft <= 3 ? 'warn' : '') + '">' +
+      esc(t('dueSoon')) + ' ' + r.dueDay + '</span><div class="meta muted small">' + esc(catLabel(state, r.category, lang())) + '</div></div>' +
+      '<strong>' + esc(F(r.amount, r.currency)) + '</strong>' +
+      '<button class="btn small-btn" data-action="pay-recurring" data-id="' + esc(r.id) + '">' + esc(t('markPaid')) + '</button></div>').join('') + '</section>';
+  }
+  h += '<div class="grid cols2"><section class="card"><h2>' + esc(t('byCategory')) + '</h2>' + donut(cats) + '</section>' +
+    '<section class="card"><h2>' + esc(t('last6')) + '</h2>' + bars6() + '</section></div>';
+  if (merchants.length) {
+    h += '<section class="card"><h2>🏪 ' + esc(t('topMerchants')) + '</h2>' + merchants.map((m) =>
+      '<div class="list-row"><div class="main"><strong>' + esc(m.merchant) + '</strong></div><strong>' + esc(F(m.total)) + '</strong></div>').join('') + '</section>';
+  }
+  h += '<section class="card"><div class="row"><h2 style="flex:1;margin:0">' + esc(t('recent')) + '</h2>' +
+    '<button class="btn ghost small-btn" data-action="nav" data-view="transactions">' + esc(t('seeAll')) + '</button></div>' +
+    (recent.length ? recent.map(txRow).join('') : '<p class="muted">' + esc(t('emptyTitle')) + '</p>') + '</section>';
+  return h;
+}
+function viewTransactions() {
+  const cats = CATEGORIES.expense.concat(CATEGORIES.income);
+  let list = [...state.transactions].sort((a, b) => b.date.localeCompare(a.date));
+  if (txFilter.q) { const q = txFilter.q.toLowerCase(); list = list.filter((x) => (x.merchant + ' ' + x.note).toLowerCase().includes(q)); }
+  if (txFilter.type !== 'all') list = list.filter((x) => x.type === txFilter.type);
+  if (txFilter.category !== 'all') list = list.filter((x) => x.category === txFilter.category);
+  if (txFilter.account !== 'all') list = list.filter((x) => x.accountId === txFilter.account);
+  if (txFilter.month) list = list.filter((x) => x.date.startsWith(txFilter.month));
+  return '<section class="card"><h2>' + esc(t('transactions')) + '</h2><div class="filters">' +
+    '<div class="search-cell"><label for="f-q">' + esc(t('search')) + '</label><input type="search" id="f-q" value="' + esc(txFilter.q) + '"></div>' +
+    '<div><label for="f-type">' + esc(t('type')) + '</label><select id="f-type">' +
+      ['all', 'expense', 'income', 'transfer'].map((v) => '<option value="' + v + '"' + (txFilter.type === v ? ' selected' : '') + '>' + esc(v === 'all' ? t('all') : t(v)) + '</option>').join('') + '</select></div>' +
+    '<div><label for="f-cat">' + esc(t('category')) + '</label><select id="f-cat"><option value="all">' + esc(t('all')) + '</option>' +
+      cats.map((c) => '<option value="' + esc(c.id) + '"' + (txFilter.category === c.id ? ' selected' : '') + '>' + esc(c[lang()] || c.ar) + '</option>').join('') + '</select></div>' +
+    '<div><label for="f-acc">' + esc(t('account')) + '</label><select id="f-acc"><option value="all">' + esc(t('all')) + '</option>' +
+      state.accounts.map((a) => '<option value="' + esc(a.id) + '"' + (txFilter.account === a.id ? ' selected' : '') + '>' + esc(a.name) + '</option>').join('') + '</select></div>' +
+    '</div><div style="margin-top:12px"><label for="f-month">' + esc(t('date')) + '</label><input type="text" id="f-month" inputmode="numeric" placeholder="YYYY-MM" value="' + esc(txFilter.month) + '"></div>' +
+    '<div style="margin-top:14px">' + (list.length ? list.map(txRow).join('') : '<p class="muted">' + esc(t('emptyTitle')) + '</p>') + '</div></section>';
+}
+function viewAsk() {
+  const presets = lang() === 'ar'
+    ? ['صرفت كام الشهر ده؟', 'أكتر تصنيف صرفت فيه؟', 'فاضل كام في ميزانية الأكل؟', 'دخلي الشهر ده كام؟', 'قارن بالشهر اللي فات', 'صافي ثروتي كام؟']
+    : ['How much did I spend this month?', 'What is my top category?', 'How much is left in my food budget?', 'What is my income this month?', 'Compare with last month', 'What is my net worth?'];
+  let h = '<section class="card"><h2>🤖 ' + esc(t('askTitle')) + '</h2><p class="muted">' + esc(t('askHint')) + '</p>' +
+    '<div class="chips">' + presets.map((p) => '<button class="chip" data-action="ask-preset" data-q="' + esc(p) + '">' + esc(p) + '</button>').join('') + '</div>' +
+    '<form id="ask-form" class="row"><input type="text" id="ask-input" style="flex:1" placeholder="' + esc(t('askPlaceholder')) + '" aria-label="' + esc(t('askTitle')) + '">' +
+    '<button class="btn" type="submit">' + esc(t('askBtn')) + '</button></form>';
+  if (askAnswer) {
+    const max = Math.max(1, ...(askAnswer.breakdown || []).map((b) => Math.abs(b.amount)));
+    h += '<div class="notice" style="margin-top:16px"><p class="answer">' + esc(askAnswer.text) + '</p>' +
+      (askAnswer.breakdown && askAnswer.breakdown.length
+        ? '<div class="breakdown">' + askAnswer.breakdown.map((b) =>
+            '<div class="li"><span style="min-width:90px">' + esc(b.label) + '</span><div class="bar-track"><div class="bar-fill" style="width:' + Math.round(Math.abs(b.amount) / max * 100) + '%"></div></div><strong>' + esc(F(b.amount)) + '</strong></div>').join('') + '</div>'
+        : '') + '</div>';
+  }
+  return h + '</section>';
+}
+function viewPlan() {
+  const range = periodRange(todayISO(), state.settings.monthStartDay);
+  const cats = categoryTotals(state, range);
+  let h = '<section class="card"><h2>🎯 ' + esc(t('budgets')) + '</h2>';
+  h += CATEGORIES.expense.map((c) => {
+    const budget = state.budgets[c.id];
+    const used = (cats.find((x) => x.category === c.id) || {}).total || 0;
+    const pct = budget ? Math.min(100, used / budget * 100) : 0;
+    const cls = budget && used > budget ? 'over' : budget && pct >= 80 ? 'warn' : '';
+    return '<div class="list-row"><div class="main"><strong>' + esc(c.icon) + ' ' + esc(c[lang()] || c.ar) + '</strong>' +
+      (budget ? ' <span class="badge ' + cls + '">' + esc(used > budget ? t('over') : pct >= 80 ? t('nearLimit') : t('remaining') + ' ' + F(budget - used)) + '</span>' : '') +
+      '<div class="muted small">' + esc(t('spentOf')) + ' ' + esc(F(used)) + (budget ? ' ' + esc(t('of')) + ' ' + esc(F(budget)) : '') + '</div>' +
+      (budget ? '<div class="progress ' + cls + '"><i style="width:' + pct + '%"></i></div>' : '') + '</div>' +
+      '<button class="btn ghost small-btn" data-action="edit-budget" data-id="' + esc(c.id) + '">' + esc(budget ? t('edit') : t('add')) + '</button></div>';
+  }).join('') + '</section>';
+  h += '<section class="card"><div class="row"><h2 style="flex:1;margin:0">🏦 ' + esc(t('goals')) + '</h2>' +
+    '<button class="btn small-btn" data-action="add-goal">' + esc(t('add')) + '</button></div>' +
+    (state.goals.length ? state.goals.map((g) => {
+      const pct = g.target > 0 ? Math.min(100, g.saved / g.target * 100) : 0;
+      return '<div class="list-row"><div class="main"><strong>' + esc(g.name) + '</strong>' +
+        '<div class="muted small">' + esc(F(g.saved, g.currency)) + ' / ' + esc(F(g.target, g.currency)) + ' (' + Math.round(pct) + '٪)</div>' +
+        '<div class="progress"><i style="width:' + pct + '%"></i></div></div>' +
+        '<button class="btn ghost small-btn" data-action="contribute" data-id="' + esc(g.id) + '">' + esc(t('contribute')) + '</button>' +
+        '<button class="icon-btn" data-action="del-goal" data-id="' + esc(g.id) + '" aria-label="' + esc(t('del')) + '">🗑️</button></div>';
+    }).join('') : '<p class="muted">' + esc(t('emptyTitle')) + '</p>') + '</section>';
+  h += '<section class="card"><div class="row"><h2 style="flex:1;margin:0">🔁 ' + esc(t('recurring')) + '</h2>' +
+    '<button class="btn small-btn" data-action="add-recurring">' + esc(t('add')) + '</button></div>' +
+    (state.recurring.length ? upcomingList().map((r) =>
+      '<div class="list-row"><div class="main"><strong>' + esc(r.name) + '</strong> ' +
+      (r.paid ? '<span class="badge ok">' + esc(t('paid')) + ' ✅</span>' : '<span class="badge ' + (r.daysLeft <= 3 ? 'warn' : '') + '">' + esc(t('dueSoon')) + ' ' + r.dueDay + '</span>') +
+      '<div class="muted small">' + esc(catLabel(state, r.category, lang())) + '</div></div>' +
+      '<strong>' + esc(F(r.amount, r.currency)) + '</strong>' +
+      (r.paid ? '' : '<button class="btn small-btn" data-action="pay-recurring" data-id="' + esc(r.id) + '">' + esc(t('markPaid')) + '</button>') +
+      '<button class="icon-btn" data-action="del-recurring" data-id="' + esc(r.id) + '" aria-label="' + esc(t('del')) + '">🗑️</button></div>').join('')
+      : '<p class="muted">' + esc(t('emptyTitle')) + '</p>') + '</section>';
+  return h;
+}
+function viewMore() {
+  const nw = netWorth(state);
+  let h = '<section class="card"><div class="row"><h2 style="flex:1;margin:0">👛 ' + esc(t('accounts')) + '</h2>' +
+    '<button class="btn small-btn" data-action="add-account">' + esc(t('add')) + '</button></div>' +
+    state.accounts.map((a) => '<div class="list-row"><div class="main"><strong>' + esc(ACCOUNT_TYPES[a.type].icon) + ' ' + esc(a.name) + '</strong>' +
+      '<div class="muted small">' + esc(ACCOUNT_TYPES[a.type][lang()]) + ' · ' + esc(a.currency) + '</div></div>' +
+      '<strong>' + esc(F(accountBalance(state, a), a.currency)) + '</strong>' +
+      '<button class="icon-btn" data-action="edit-account" data-id="' + esc(a.id) + '" aria-label="' + esc(t('edit')) + '">✏️</button></div>').join('') +
+    '<p><strong>' + esc(t('totalBalance')) + ': ' + esc(F(nw.accounts)) + '</strong></p></section>';
+  h += '<section class="card"><h2>💎 ' + esc(t('netWorth')) + ': ' + esc(F(nw.total)) + '</h2>' +
+    '<div class="kpi-row"><div class="stat"><div class="label muted">' + esc(t('totalBalance')) + '</div><div class="value">' + esc(F(nw.accounts)) + '</div></div>' +
+    '<div class="stat"><div class="label muted">' + esc(t('assets')) + '</div><div class="value">' + esc(F(nw.assets)) + '</div></div>' +
+    '<div class="stat"><div class="label muted">' + esc(t('liabilities')) + '</div><div class="value">' + esc(F(nw.liabilities)) + '</div></div></div>' +
+    '<h3>' + esc(t('assets')) + '</h3>' +
+    (state.assets.length ? state.assets.map((a) => {
+      const v = a.kind === 'gold' ? a.grams * a.pricePerGram : a.value;
+      return '<div class="list-row"><div class="main"><strong>' + esc(a.name) + '</strong><div class="muted small">' +
+        esc(a.kind === 'gold' ? t('gold') + ' · ' + a.grams + ' × ' + F(a.pricePerGram, a.currency) : t(a.kind === 'certificate' ? 'certificate' : 'otherAsset')) +
+        '</div></div><strong>' + esc(F(v, a.currency)) + '</strong>' +
+        '<button class="icon-btn" data-action="del-asset" data-id="' + esc(a.id) + '" aria-label="' + esc(t('del')) + '">🗑️</button></div>';
+    }).join('') : '<p class="muted">' + esc(t('emptyTitle')) + '</p>') +
+    '<button class="btn secondary small-btn" data-action="add-asset">' + esc(t('add')) + ' · ' + esc(t('assets')) + '</button>' +
+    '<h3>' + esc(t('liabilities')) + '</h3>' +
+    (state.liabilities.length ? state.liabilities.map((l) =>
+      '<div class="list-row"><div class="main"><strong>' + esc(l.name) + '</strong><div class="muted small">' +
+      esc(t('monthlyPay')) + ': ' + esc(F(l.monthly, l.currency)) + '</div></div>' +
+      '<strong>' + esc(F(l.remaining, l.currency)) + '</strong>' +
+      '<button class="icon-btn" data-action="del-liability" data-id="' + esc(l.id) + '" aria-label="' + esc(t('del')) + '">🗑️</button></div>').join('')
+      : '<p class="muted">' + esc(t('emptyTitle')) + '</p>') +
+    '<button class="btn secondary small-btn" data-action="add-liability">' + esc(t('add')) + ' · ' + esc(t('liabilities')) + '</button></section>';
+  h += settingsHtml();
+  return h;
+}
+function settingsHtml() {
+  const s = state.settings;
+  const configured = firebaseConfigured();
+  let h = '<section class="card"><h2>⚙️ ' + esc(t('settings')) + '</h2>';
+  h += '<div class="notice">' + (authUser
+    ? '☁️ ' + esc(t('signedInAs')) + ' <strong>' + esc(authUser.email || '') + '</strong>'
+    : '👤 ' + esc(t('guestMode'))) + '</div>';
+  h += '<div class="row" style="margin-top:12px">' +
+    (authUser
+      ? '<button class="btn secondary" data-action="sign-out">' + esc(t('signOut')) + '</button>' +
+        '<button class="btn ghost" data-action="delete-cloud">' + esc(t('deleteCloud')) + '</button>' +
+        '<button class="btn danger" data-action="delete-account">' + esc(t('deleteAccount')) + '</button>'
+      : '<button class="btn" data-action="show-login">' + esc(t('login')) + '</button>') + '</div>';
+  if (!configured && !authUser) h += '<p class="muted small">' + esc(t('syncSoon')) + '</p>';
+  h += '<label for="set-lang">' + esc(t('language')) + '</label><select id="set-lang">' +
+    '<option value="ar"' + (s.lang === 'ar' ? ' selected' : '') + '>العربية</option>' +
+    '<option value="en"' + (s.lang === 'en' ? ' selected' : '') + '>English</option></select>';
+  h += '<label for="set-theme">' + esc(t('theme')) + '</label><select id="set-theme">' +
+    '<option value="dark"' + (s.theme === 'dark' ? ' selected' : '') + '>' + esc(t('dark')) + '</option>' +
+    '<option value="light"' + (s.theme === 'light' ? ' selected' : '') + '>' + esc(t('light')) + '</option></select>';
+  h += '<label for="set-cur">' + esc(t('baseCurrency')) + '</label><select id="set-cur">' +
+    CURRENCIES.map((c) => '<option value="' + c + '"' + (s.currency === c ? ' selected' : '') + '>' + c + '</option>').join('') + '</select>';
+  h += '<label for="set-monthstart">' + esc(t('monthStart')) + '</label>' +
+    '<input type="number" id="set-monthstart" min="1" max="28" value="' + s.monthStartDay + '">';
+  h += '<h3>' + esc(t('rates')) + '</h3>' + CURRENCIES.filter((c) => c !== s.currency).map((c) =>
+    '<label for="rate-' + c + '">1 ' + c + ' = ? ' + esc(s.currency) + '</label>' +
+    '<input type="number" step="any" min="0" id="rate-' + c + '" data-rate="' + c + '" value="' + esc(s.rates[c]) + '">').join('');
+  h += '<h3>🔒 ' + esc(t('pinLock')) + '</h3><p class="muted small">' + esc(t('pinHint')) + '</p>' +
+    '<div class="row">' + (s.lockEnabled
+      ? '<button class="btn secondary" data-action="lock-now">' + esc(t('lockNow')) + '</button>' +
+        '<button class="btn ghost" data-action="pin-off">' + esc(t('pinOff')) + '</button>'
+      : '<button class="btn secondary" data-action="pin-set">' + esc(t('pinSet')) + '</button>') + '</div>' +
+    '<label for="set-autolock">' + esc(t('autoLock')) + '</label>' +
+    '<input type="number" id="set-autolock" min="0" max="120" value="' + s.autoLockMin + '">';
+  h += '<h3>💾 ' + esc(t('privacy')) + '</h3><p class="muted">' + esc(t('privacyText')) + '</p>' +
+    '<div class="row"><button class="btn secondary" data-action="export-json">' + esc(t('exportJson')) + '</button>' +
+    '<button class="btn secondary" data-action="export-csv">' + esc(t('exportCsv')) + '</button>' +
+    '<label class="btn secondary" style="display:inline-flex;align-items:center;margin:0" for="import-file">' + esc(t('importJson')) + '</label>' +
+    '<input type="file" id="import-file" accept="application/json" hidden></div>' +
+    '<div class="row" style="margin-top:14px"><button class="btn danger" data-action="reset-all">' + esc(t('resetAll')) + '</button></div>';
+  return h + '</section>';
+}
+function render() {
+  if (locked) return renderLock();
+  applyThemeLang();
+  const views = { home: viewHome, transactions: viewTransactions, ask: viewAsk, plan: viewPlan, more: viewMore };
+  const nav = [['home', '🏠', t('home')], ['transactions', '🧾', t('transactions')], ['ask', '🤖', t('ask')], ['plan', '🎯', t('plan')], ['more', '⚙️', t('more')]];
+  $('#app').innerHTML = '<div class="wrap"><header class="top"><img class="logo" src="icon.svg" alt="">' +
+    '<div><h1>' + esc(t('appName')) + '</h1><p class="sub">' + esc(t('tagline')) + '</p></div><div class="spacer"></div>' +
+    '<button class="icon-btn" data-action="toggle-lang" aria-label="' + esc(t('language')) + '">' + (lang() === 'ar' ? 'EN' : 'عربي') + '</button>' +
+    '<button class="icon-btn" data-action="toggle-theme" aria-label="' + esc(t('theme')) + '">' + (state.settings.theme === 'dark' ? '☀️' : '🌙') + '</button></header>' +
+    (views[view] || viewHome)() + '</div>' +
+    '<button class="fab" data-action="add-tx" aria-label="' + esc(t('addTx')) + '">＋</button>' +
+    '<nav class="bottom"><div class="inner">' + nav.map(([v, ic, label]) =>
+      '<button data-action="nav" data-view="' + v + '" class="' + (view === v ? 'active' : '') + '"><span class="ic">' + ic + '</span>' + esc(label) + '</button>').join('') +
+    '</div></nav>';
+  bindViewEvents();
+}
+
+function openModal(html) {
+  $('#modal-root').innerHTML = '<div class="modal-back" data-action="modal-back"><div class="modal" role="dialog" aria-modal="true">' + html + '</div></div>';
+  const first = $('#modal-root input, #modal-root select, #modal-root button');
+  if (first) first.focus();
+}
+function closeModal() { $('#modal-root').innerHTML = ''; }
+function optionsHtml(list, selected, labelFn) {
+  return list.map((x) => '<option value="' + esc(x.id || x) + '"' + ((x.id || x) === selected ? ' selected' : '') + '>' + esc(labelFn(x)) + '</option>').join('');
+}
+function txForm(tx, isConfirm) {
+  tx = tx || { type: 'expense', amount: '', currency: state.settings.currency, category: 'food', merchant: '', note: '', date: todayISO(), accountId: state.accounts[0].id, source: 'manual' };
+  const catsFor = (type) => (CATEGORIES[type] || []).concat((state.customCategories[type] || []).map((c) => ({ id: c.id, ar: c.name, en: c.name })));
+  const catList = tx.type === 'transfer' ? [] : catsFor(tx.type);
+  openModal('<h2>' + esc(isConfirm ? t('confirmTx') : t('addTx')) + '</h2>' +
+    '<form id="tx-form"><input type="hidden" id="tx-id" value="' + esc(tx.id || '') + '">' +
+    '<input type="hidden" id="tx-source" value="' + esc(tx.source || 'manual') + '">' +
+    '<div class="seg" role="group">' + ['expense', 'income', 'transfer'].map((v) =>
+      '<button type="button" data-action="tx-type" data-type="' + v + '" class="' + v + (tx.type === v ? ' active' : '') + '">' + esc(t(v)) + '</button>').join('') + '</div>' +
+    '<input type="hidden" id="tx-type" value="' + esc(tx.type) + '">' +
+    '<div class="form-grid">' +
+    '<div><label for="tx-amount">' + esc(t('amount')) + '</label><input type="number" id="tx-amount" step="any" min="0" required value="' + esc(tx.amount) + '"></div>' +
+    '<div><label for="tx-currency">' + esc(t('currency')) + '</label><select id="tx-currency">' +
+      optionsHtml(CURRENCIES, tx.currency, (c) => c) + '</select></div>' +
+    (tx.type !== 'transfer'
+      ? '<div><label for="tx-category">' + esc(t('category')) + '</label><select id="tx-category">' +
+        optionsHtml(catList, tx.category, (c) => c[lang()] || c.ar) + '</select></div>' +
+        '<div><label for="tx-merchant">' + esc(t('merchant')) + '</label><input type="text" id="tx-merchant" maxlength="80" value="' + esc(tx.merchant) + '"></div>'
+      : '<div><label for="tx-toaccount">' + esc(t('toAccount')) + '</label><select id="tx-toaccount">' +
+        optionsHtml(state.accounts, tx.toAccountId, (a) => a.name) + '</select></div>' +
+        '<div><label for="tx-toamount">' + esc(t('amount')) + ' (' + esc(t('toAccount')) + ')</label><input type="number" id="tx-toamount" step="any" min="0" value="' + esc(tx.toAmount == null ? '' : tx.toAmount) + '"></div>') +
+    '<div><label for="tx-account">' + esc(tx.type === 'transfer' ? t('fromAccount') : t('account')) + '</label><select id="tx-account">' +
+      optionsHtml(state.accounts, tx.accountId, (a) => a.name) + '</select></div>' +
+    '<div><label for="tx-date">' + esc(t('date')) + '</label><input type="date" id="tx-date" required value="' + esc(tx.date) + '"></div>' +
+    '<div class="full"><label for="tx-note">' + esc(t('note')) + '</label><input type="text" id="tx-note" maxlength="200" value="' + esc(tx.note) + '"></div>' +
+    '</div>' +
+    (tx.type !== 'transfer' ? '<div class="row" style="margin-top:10px"><input type="text" id="new-cat" style="flex:1" maxlength="60" placeholder="' + esc(t('customCategory')) + '" aria-label="' + esc(t('customCategory')) + '">' +
+      '<button type="button" class="btn ghost small-btn" data-action="add-category">' + esc(t('addCategory')) + '</button></div>' : '') +
+    '<div class="row" style="margin-top:18px"><button class="btn" type="submit" style="flex:1">' + esc(t('save')) + '</button>' +
+    '<button class="btn secondary" type="button" data-action="close-modal">' + esc(t('cancel')) + '</button>' +
+    (tx.id ? '<button class="btn danger" type="button" data-action="del-tx" data-id="' + esc(tx.id) + '">' + esc(t('del')) + '</button>' : '') +
+    '</div></form>');
+  $('#tx-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const amount = Number($('#tx-amount').value);
+    if (!isFinite(amount) || amount <= 0 || amount > 1e9) return;
+    const type = $('#tx-type').value;
+    const rec = {
+      id: $('#tx-id').value || uid(), type, amount,
+      currency: $('#tx-currency').value,
+      category: type === 'transfer' ? 'transfer' : $('#tx-category').value,
+      merchant: type === 'transfer' ? '' : $('#tx-merchant').value.trim().slice(0, 80),
+      note: $('#tx-note').value.trim().slice(0, 200),
+      date: $('#tx-date').value || todayISO(),
+      accountId: $('#tx-account').value,
+      toAccountId: type === 'transfer' ? $('#tx-toaccount').value : '',
+      toAmount: type === 'transfer' && $('#tx-toamount').value ? Number($('#tx-toamount').value) : null,
+      source: $('#tx-source').value || 'manual'
+    };
+    const i = state.transactions.findIndex((x) => x.id === rec.id);
+    if (i >= 0) state.transactions[i] = rec; else state.transactions.push(rec);
+    save(); closeModal(); toast(t('saved')); render();
+  });
+}
+function simpleForm(title, fields, onSubmit) {
+  openModal('<h2>' + esc(title) + '</h2><form id="simple-form"><div class="form-grid">' +
+    fields.map((f) => '<div class="' + (f.full ? 'full' : '') + '"><label for="sf-' + esc(f.id) + '">' + esc(f.label) + '</label>' +
+      (f.options
+        ? '<select id="sf-' + esc(f.id) + '">' + optionsHtml(f.options, f.value, f.labelFn || ((x) => x.name || x)) + '</select>'
+        : '<input type="' + esc(f.type || 'text') + '" id="sf-' + esc(f.id) + '" value="' + esc(f.value == null ? '' : f.value) + '"' +
+          (f.min != null ? ' min="' + f.min + '"' : '') + (f.max != null ? ' max="' + f.max + '"' : '') +
+          (f.step ? ' step="' + f.step + '"' : '') + (f.required ? ' required' : '') + ' maxlength="120">') + '</div>').join('') +
+    '</div><div class="row" style="margin-top:18px"><button class="btn" type="submit" style="flex:1">' + esc(t('save')) + '</button>' +
+    '<button class="btn secondary" type="button" data-action="close-modal">' + esc(t('cancel')) + '</button></div></form>');
+  $('#simple-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const vals = {};
+    fields.forEach((f) => { vals[f.id] = $('#sf-' + f.id).value; });
+    onSubmit(vals);
+  });
+}
+function confirmDialog(message, actionLabel, onYes) {
+  openModal('<h2>' + esc(message) + '</h2><div class="row" style="margin-top:16px">' +
+    '<button class="btn danger" id="confirm-yes" style="flex:1">' + esc(actionLabel) + '</button>' +
+    '<button class="btn secondary" data-action="close-modal">' + esc(t('cancel')) + '</button></div>');
+  $('#confirm-yes').addEventListener('click', () => { closeModal(); onYes(); });
+}
+function loadDemo() {
+  const now = new Date();
+  const d = (offset) => todayISO(new Date(now.getFullYear(), now.getMonth(), Math.max(1, now.getDate() - offset)));
+  const demo = [
+    { type: 'income', amount: 15000, category: 'salary', merchant: lang() === 'ar' ? 'المرتب' : 'Salary', date: d(20) },
+    { type: 'expense', amount: 180, category: 'food', merchant: 'Starbucks', date: d(1) },
+    { type: 'expense', amount: 250, category: 'transport', merchant: 'Uber', date: d(2) },
+    { type: 'expense', amount: 1200, category: 'shopping', merchant: 'Carrefour', date: d(4) },
+    { type: 'expense', amount: 199, category: 'subscriptions', merchant: 'Netflix', date: d(6) },
+    { type: 'expense', amount: 600, category: 'housing', merchant: lang() === 'ar' ? 'فاتورة كهرباء' : 'Electricity', date: d(8) },
+    { type: 'expense', amount: 450, category: 'food', merchant: lang() === 'ar' ? 'مطعم' : 'Restaurant', date: d(3) }
+  ].map((x) => Object.assign({ id: uid(), currency: state.settings.currency, note: 'demo', accountId: state.accounts[0].id, toAccountId: '', toAmount: null, source: 'demo' }, x));
+  state.transactions.push(...demo);
+  if (!state.budgets.food) state.budgets.food = 3000;
+  if (!state.goals.length) state.goals.push({ id: uid(), name: lang() === 'ar' ? 'صندوق طوارئ' : 'Emergency fund', target: 20000, saved: 5000, currency: state.settings.currency });
+  save(); render();
+}
+function download(name, content, type) {
+  const url = URL.createObjectURL(new Blob([content], { type }));
+  const a = document.createElement('a'); a.href = url; a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+function bindViewEvents() {
+  const smart = $('#smart-form');
+  if (smart) smart.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const parsed = parseVoiceText($('#smart-input').value, state.settings.currency);
+    if (!parsed) { toast(t('noAmount')); return; }
+    parsed.accountId = state.accounts[0].id;
+    txForm(parsed, true);
+  });
+  const ask = $('#ask-form');
+  if (ask) ask.addEventListener('submit', (e) => {
+    e.preventDefault();
+    askAnswer = answerQuestion($('#ask-input').value, state, todayISO());
+    render();
+  });
+  const filters = { 'f-q': 'q', 'f-type': 'type', 'f-cat': 'category', 'f-acc': 'account', 'f-month': 'month' };
+  Object.entries(filters).forEach(([id, key]) => {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener('change', () => { txFilter[key] = el.value; render(); });
+  });
+  const bind = (id, fn) => { const el = document.getElementById(id); if (el) el.addEventListener('change', () => fn(el)); };
+  bind('set-lang', (el) => { state.settings.lang = el.value; save(); render(); });
+  bind('set-theme', (el) => { state.settings.theme = el.value; save(); render(); });
+  bind('set-cur', (el) => { state.settings.currency = el.value; save(); render(); });
+  bind('set-monthstart', (el) => { state.settings.monthStartDay = Math.min(28, Math.max(1, parseInt(el.value, 10) || 1)); save(); render(); });
+  bind('set-autolock', (el) => { state.settings.autoLockMin = Math.min(120, Math.max(0, parseInt(el.value, 10) || 0)); save(); resetLockTimer(); });
+  document.querySelectorAll('[data-rate]').forEach((el) => el.addEventListener('change', () => {
+    const v = Number(el.value); if (isFinite(v) && v > 0) { state.settings.rates[el.dataset.rate] = v; save(); render(); }
+  }));
+  const imp = document.getElementById('import-file');
+  if (imp) imp.addEventListener('change', async () => {
+    const file = imp.files[0]; if (!file) return;
+    if (file.size > 5 * 1024 * 1024) { toast(t('importBad')); return; }
+    try {
+      const parsed = sanitizeState(JSON.parse(await file.text()));
+      if (!parsed) { toast(t('importBad')); return; }
+      state = parsed; save(); toast(t('importOk')); render();
+    } catch (e) { toast(t('importBad')); }
+  });
+}
+function startVoice() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) { toast(t('voiceUnsupported')); return; }
+  const rec = new SR();
+  rec.lang = lang() === 'ar' ? 'ar-EG' : 'en-US';
+  rec.interimResults = true;
+  const btn = $('#mic-btn'), tr = $('#transcript');
+  if (btn) btn.classList.add('listening');
+  if (tr) tr.textContent = t('listening');
+  let finalText = '';
+  rec.onresult = (e) => {
+    let interim = '';
+    for (const r of e.results) { if (r.isFinal) finalText += r[0].transcript; else interim += r[0].transcript; }
+    if (tr) tr.textContent = finalText + interim;
+  };
+  rec.onerror = (e) => {
+    if (btn) btn.classList.remove('listening');
+    toast(e.error === 'not-allowed' ? t('micDenied') : t('noAmount'));
+  };
+  rec.onend = () => {
+    if (btn) btn.classList.remove('listening');
+    if (!finalText.trim()) return;
+    const parsed = parseVoiceText(finalText, state.settings.currency);
+    if (!parsed) { toast(t('noAmount')); return; }
+    parsed.accountId = state.accounts[0].id;
+    txForm(parsed, true);
+  };
+  try { rec.start(); } catch (e) { toast(t('micDenied')); }
+}
+
+/* ---------- optional local PIN lock (PBKDF2, never plaintext) ---------- */
+const b64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf)));
+const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+async function hashPin(pin, saltB64, iterations) {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(pin), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', salt: unb64(saltB64), iterations, hash: 'SHA-256' }, key, 256);
+  return b64(bits);
+}
+async function setPin(pin) {
+  const salt = b64(crypto.getRandomValues(new Uint8Array(16)));
+  const iterations = 210000;
+  const hash = await hashPin(pin, salt, iterations);
+  localStorage.setItem(LOCK_KEY, JSON.stringify({ salt, hash, iterations, fails: 0 }));
+  state.settings.lockEnabled = true; save();
+}
+async function verifyPin(pin) {
+  try {
+    const rec = JSON.parse(localStorage.getItem(LOCK_KEY) || 'null');
+    if (!rec) return false;
+    const hash = await hashPin(pin, rec.salt, rec.iterations);
+    const ok = hash === rec.hash;
+    rec.fails = ok ? 0 : (rec.fails || 0) + 1;
+    localStorage.setItem(LOCK_KEY, JSON.stringify(rec));
+    return ok;
+  } catch (e) { return false; }
+}
+function lockApp() {
+  if (!state.settings.lockEnabled || !localStorage.getItem(LOCK_KEY)) return;
+  locked = true; sessionStorage.removeItem('ft.unlocked'); renderLock();
+}
+function resetLockTimer() {
+  clearTimeout(lockTimer);
+  if (state && state.settings.lockEnabled && state.settings.autoLockMin > 0 && !locked) {
+    lockTimer = setTimeout(lockApp, state.settings.autoLockMin * 60000);
+  }
+}
+function renderLock() {
+  applyThemeLang();
+  $('#app').innerHTML = '<div class="lock-wrap"><div class="lock-card">' +
+    '<img class="logo" src="icon.svg" alt=""><h1>🔒 ' + esc(t('appName')) + '</h1>' +
+    '<p class="muted">' + esc(t('pinEnter')) + '</p>' +
+    '<form id="lock-form"><label for="pin-input">' + esc(t('pinEnter')) + '</label>' +
+    '<input type="password" id="pin-input" inputmode="numeric" autocomplete="current-password" required>' +
+    '<p class="err" id="lock-err"></p><button class="btn" type="submit" id="unlock-btn">' + esc(t('unlock')) + '</button></form>' +
+    '<button class="link-btn" data-action="pin-forgot">' + esc(t('forgot')) + '</button></div></div>';
+  $('#lock-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = $('#unlock-btn'); btn.disabled = true;
+    const ok = await verifyPin($('#pin-input').value);
+    if (ok) {
+      locked = false; sessionStorage.setItem('ft.unlocked', '1'); render(); resetLockTimer();
+    } else {
+      const rec = JSON.parse(localStorage.getItem(LOCK_KEY) || '{}');
+      const delay = Math.min(30, Math.pow(2, Math.min(5, rec.fails || 1)));
+      $('#lock-err').textContent = t('pinWrong') + ' (' + delay + 's)';
+      setTimeout(() => { btn.disabled = false; }, delay * 1000);
+    }
+  });
+}
+
+/* ---------- Firebase auth + Firestore sync (optional, guest works without) ---------- */
+function firebaseConfigured() {
+  const c = window.FIREBASE_CONFIG;
+  return !!(c && c.apiKey && !String(c.apiKey).startsWith('YOUR_') && c.projectId && !String(c.projectId).startsWith('YOUR_'));
+}
+function inAppBrowser() { return /FBAN|FBAV|Instagram|Line\//i.test(navigator.userAgent); }
+async function loadFirebase() {
+  if (firebaseCtx || !firebaseConfigured()) return firebaseCtx;
+  const V = '10.13.2';
+  const base = 'https://www.gstatic.com/firebasejs/' + V + '/';
+  const [appMod, authMod, fsMod] = await Promise.all([
+    import(base + 'firebase-app.js'), import(base + 'firebase-auth.js'), import(base + 'firebase-firestore.js')
+  ]);
+  const app = appMod.initializeApp(window.FIREBASE_CONFIG);
+  firebaseCtx = {
+    auth: authMod.getAuth(app), db: fsMod.getFirestore(app),
+    doc: fsMod.doc, getDoc: fsMod.getDoc, setDoc: fsMod.setDoc, deleteDoc: fsMod.deleteDoc,
+    GoogleAuthProvider: authMod.GoogleAuthProvider, signInWithPopup: authMod.signInWithPopup,
+    signInWithEmailAndPassword: authMod.signInWithEmailAndPassword,
+    createUserWithEmailAndPassword: authMod.createUserWithEmailAndPassword,
+    sendPasswordResetEmail: authMod.sendPasswordResetEmail,
+    signOut: authMod.signOut, onAuthStateChanged: authMod.onAuthStateChanged
+  };
+  firebaseCtx.onAuthStateChanged(firebaseCtx.auth, async (user) => {
+    if (user) {
+      const guest = loadLocal(GUEST_KEY);
+      authUser = { uid: user.uid, email: user.email || '' };
+      let cloud = null;
+      try {
+        const snap = await firebaseCtx.getDoc(firebaseCtx.doc(firebaseCtx.db, 'users', user.uid, 'data', 'state'));
+        if (snap.exists()) cloud = sanitizeState(snap.data().state);
+      } catch (e) { /* offline: use local synced copy */ }
+      const localSynced = loadLocal(currentKey());
+      state = mergeStates(guest && guest.transactions.length ? guest : localSynced, cloud) || state;
+      localStorage.setItem('ft.seen', '1');
+      save(); if (!locked) render();
+    } else if (authUser) {
+      localStorage.removeItem('ft.synced.' + authUser.uid);
+      authUser = null;
+      state = loadLocal(GUEST_KEY) || defaultState();
+      if (!locked) render();
+    }
+  });
+  return firebaseCtx;
+}
+function renderLogin() {
+  applyThemeLang();
+  const configured = firebaseConfigured();
+  const inApp = inAppBrowser();
+  $('#app').innerHTML = '<div class="lock-wrap"><div class="lock-card">' +
+    '<img class="logo" src="icon.svg" alt=""><h1>' + esc(t('loginTitle')) + '</h1>' +
+    '<p class="muted">' + esc(t('loginSub')) + '</p>' +
+    (configured
+      ? (inApp ? '<p class="notice">' + esc(t('inAppBrowser')) + '</p>' : '') +
+        '<button class="btn secondary" data-action="google-login" ' + (inApp ? 'disabled' : '') + '>🔐 ' + esc(t('google')) + '</button>' +
+        '<p class="muted">— ' + esc(t('or')) + ' —</p>' +
+        '<form id="login-form"><label for="login-email">' + esc(t('email')) + '</label>' +
+        '<input type="email" id="login-email" autocomplete="email" required>' +
+        '<label for="login-password">' + esc(t('password')) + '</label>' +
+        '<input type="password" id="login-password" autocomplete="current-password" minlength="8" required>' +
+        '<p class="err" id="login-err"></p>' +
+        '<button class="btn" type="submit">' + esc(t('signIn')) + '</button>' +
+        '<button class="btn secondary" type="button" data-action="create-account" style="margin-top:10px">' + esc(t('createAccount')) + '</button></form>' +
+        '<button class="link-btn" data-action="forgot-password">' + esc(t('forgot')) + '</button>'
+      : '<p class="notice">' + esc(t('syncSoon')) + '</p>') +
+    '<button class="btn ' + (configured ? 'ghost' : '') + '" data-action="guest" style="margin-top:12px">' + esc(t('guest')) + '</button>' +
+    '<p class="muted small" style="margin-top:14px">' + esc(t('privacyText')) + '</p></div></div>';
+  const form = $('#login-form');
+  if (form) form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      const ctx = await loadFirebase();
+      await ctx.signInWithEmailAndPassword(ctx.auth, $('#login-email').value.trim(), $('#login-password').value);
+    } catch (err) { $('#login-err').textContent = t('authError'); }
+  });
+}
+
+/* ---------- global actions ---------- */
+document.addEventListener('click', async (e) => {
+  const el = e.target.closest('[data-action]');
+  if (!el) return;
+  const action = el.dataset.action, id = el.dataset.id;
+  resetLockTimer();
+  if (action === 'modal-back' && e.target === el) closeModal();
+  else if (action === 'close-modal') closeModal();
+  else if (action === 'nav') { view = el.dataset.view; render(); window.scrollTo(0, 0); }
+  else if (action === 'toggle-lang') { state.settings.lang = lang() === 'ar' ? 'en' : 'ar'; save(); render(); }
+  else if (action === 'toggle-theme') { state.settings.theme = state.settings.theme === 'dark' ? 'light' : 'dark'; save(); render(); }
+  else if (action === 'voice') startVoice();
+  else if (action === 'demo') loadDemo();
+  else if (action === 'add-tx') txForm(null, false);
+  else if (action === 'edit-tx') { const tx = state.transactions.find((x) => x.id === id); if (tx) txForm(tx, false); }
+  else if (action === 'del-tx') confirmDialog(t('confirmDelete'), t('yesDelete'), () => {
+    state.transactions = state.transactions.filter((x) => x.id !== id); save(); render();
+  });
+  else if (action === 'tx-type') {
+    const cur = {
+      id: $('#tx-id').value, type: el.dataset.type,
+      amount: $('#tx-amount').value, currency: $('#tx-currency').value,
+      category: el.dataset.type === 'income' ? 'salary' : 'food',
+      merchant: $('#tx-merchant') ? $('#tx-merchant').value : '',
+      note: $('#tx-note').value, date: $('#tx-date').value,
+      accountId: $('#tx-account').value, source: $('#tx-source').value
+    };
+    txForm(cur, false);
+  }
+  else if (action === 'add-category') {
+    const name = $('#new-cat').value.trim().slice(0, 60);
+    if (!name) return;
+    const type = $('#tx-type').value;
+    const cat = { id: 'custom_' + uid(), name };
+    state.customCategories[type].push(cat); save();
+    const sel = $('#tx-category');
+    const opt = document.createElement('option'); opt.value = cat.id; opt.textContent = name;
+    sel.appendChild(opt); sel.value = cat.id;
+    $('#new-cat').value = '';
+  }
+  else if (action === 'parse-sms') {
+    const input = $('#sms-input');
+    const parsed = parseSms(input.value, state.settings.currency);
+    input.value = ''; // raw SMS never persisted
+    if (!parsed) { toast(t('noAmount')); return; }
+    parsed.accountId = state.accounts[0].id;
+    txForm(parsed, true);
+  }
+  else if (action === 'ask-preset') { askAnswer = answerQuestion(el.dataset.q, state, todayISO()); render(); }
+  else if (action === 'edit-budget') {
+    simpleForm(t('budgets') + ' · ' + catLabel(state, id, lang()),
+      [{ id: 'amount', label: t('amount') + ' (' + state.settings.currency + ')', type: 'number', min: 0, step: 'any', value: state.budgets[id] || '' }],
+      (v) => { const n = Number(v.amount); if (n > 0) state.budgets[id] = n; else delete state.budgets[id]; save(); closeModal(); render(); });
+  }
+  else if (action === 'add-goal') simpleForm(t('goals'), [
+    { id: 'name', label: t('name'), required: true, full: true },
+    { id: 'target', label: t('target'), type: 'number', min: 0, step: 'any', required: true },
+    { id: 'saved', label: t('savedAmt'), type: 'number', min: 0, step: 'any', value: 0 },
+    { id: 'currency', label: t('currency'), options: CURRENCIES, value: state.settings.currency, labelFn: (c) => c }
+  ], (v) => { state.goals.push({ id: uid(), name: v.name.slice(0, 80), target: Math.abs(Number(v.target) || 0), saved: Math.abs(Number(v.saved) || 0), currency: v.currency }); save(); closeModal(); render(); });
+  else if (action === 'contribute') simpleForm(t('contribute'),
+    [{ id: 'amount', label: t('amount'), type: 'number', min: 0, step: 'any', required: true }],
+    (v) => { const g = state.goals.find((x) => x.id === id); if (g) g.saved += Math.abs(Number(v.amount) || 0); save(); closeModal(); render(); });
+  else if (action === 'del-goal') confirmDialog(t('confirmDelete'), t('yesDelete'), () => { state.goals = state.goals.filter((x) => x.id !== id); save(); render(); });
+  else if (action === 'add-recurring') simpleForm(t('recurring'), [
+    { id: 'name', label: t('name'), required: true, full: true },
+    { id: 'amount', label: t('amount'), type: 'number', min: 0, step: 'any', required: true },
+    { id: 'dueDay', label: t('dueDay'), type: 'number', min: 1, max: 31, value: 1, required: true },
+    { id: 'category', label: t('category'), options: CATEGORIES.expense, value: 'subscriptions', labelFn: (c) => c[lang()] || c.ar },
+    { id: 'accountId', label: t('account'), options: state.accounts, value: state.accounts[0].id, labelFn: (a) => a.name },
+    { id: 'currency', label: t('currency'), options: CURRENCIES, value: state.settings.currency, labelFn: (c) => c }
+  ], (v) => { state.recurring.push({ id: uid(), name: v.name.slice(0, 80), amount: Math.abs(Number(v.amount) || 0), dueDay: Math.min(31, Math.max(1, parseInt(v.dueDay, 10) || 1)), category: v.category, accountId: v.accountId, currency: v.currency, kind: 'bill', lastPaidPeriod: '' }); save(); closeModal(); render(); });
+  else if (action === 'pay-recurring') {
+    const r = state.recurring.find((x) => x.id === id);
+    if (r) {
+      state.transactions.push({ id: uid(), type: 'expense', amount: r.amount, currency: r.currency, category: r.category,
+        merchant: r.name, note: '', date: todayISO(), accountId: r.accountId, toAccountId: '', toAmount: null, source: 'recurring' });
+      r.lastPaidPeriod = todayISO().slice(0, 7);
+      save(); toast(t('saved')); render();
+    }
+  }
+  else if (action === 'del-recurring') confirmDialog(t('confirmDelete'), t('yesDelete'), () => { state.recurring = state.recurring.filter((x) => x.id !== id); save(); render(); });
+  else if (action === 'add-account' || action === 'edit-account') {
+    const acc = state.accounts.find((x) => x.id === id) || { name: '', type: 'cash', currency: state.settings.currency, opening: 0 };
+    simpleForm(t('accounts'), [
+      { id: 'name', label: t('name'), required: true, value: acc.name, full: true },
+      { id: 'type', label: t('type'), options: Object.keys(ACCOUNT_TYPES).map((k) => ({ id: k, name: ACCOUNT_TYPES[k][lang()] })), value: acc.type },
+      { id: 'currency', label: t('currency'), options: CURRENCIES, value: acc.currency, labelFn: (c) => c },
+      { id: 'opening', label: t('opening'), type: 'number', step: 'any', value: acc.opening }
+    ], (v) => {
+      const rec = { id: acc.id || uid(), name: v.name.slice(0, 60), type: v.type, currency: v.currency, opening: Number(v.opening) || 0 };
+      const i = state.accounts.findIndex((x) => x.id === rec.id);
+      if (i >= 0) state.accounts[i] = rec; else state.accounts.push(rec);
+      save(); closeModal(); render();
+    });
+  }
+  else if (action === 'add-asset') simpleForm(t('assets'), [
+    { id: 'name', label: t('name'), required: true, full: true },
+    { id: 'kind', label: t('type'), options: [{ id: 'gold', name: t('gold') }, { id: 'certificate', name: t('certificate') }, { id: 'other', name: t('otherAsset') }], value: 'gold' },
+    { id: 'grams', label: t('grams'), type: 'number', min: 0, step: 'any', value: 0 },
+    { id: 'pricePerGram', label: t('pricePerGram'), type: 'number', min: 0, step: 'any', value: 0 },
+    { id: 'value', label: t('value'), type: 'number', min: 0, step: 'any', value: 0 },
+    { id: 'currency', label: t('currency'), options: CURRENCIES, value: state.settings.currency, labelFn: (c) => c }
+  ], (v) => { state.assets.push({ id: uid(), name: v.name.slice(0, 80), kind: v.kind, grams: Math.abs(Number(v.grams) || 0), pricePerGram: Math.abs(Number(v.pricePerGram) || 0), value: Math.abs(Number(v.value) || 0), currency: v.currency }); save(); closeModal(); render(); });
+  else if (action === 'del-asset') confirmDialog(t('confirmDelete'), t('yesDelete'), () => { state.assets = state.assets.filter((x) => x.id !== id); save(); render(); });
+  else if (action === 'add-liability') simpleForm(t('liabilities'), [
+    { id: 'name', label: t('name'), required: true, full: true },
+    { id: 'remaining', label: t('remainingDebt'), type: 'number', min: 0, step: 'any', required: true },
+    { id: 'monthly', label: t('monthlyPay'), type: 'number', min: 0, step: 'any', value: 0 },
+    { id: 'currency', label: t('currency'), options: CURRENCIES, value: state.settings.currency, labelFn: (c) => c }
+  ], (v) => { state.liabilities.push({ id: uid(), name: v.name.slice(0, 80), remaining: Math.abs(Number(v.remaining) || 0), monthly: Math.abs(Number(v.monthly) || 0), currency: v.currency }); save(); closeModal(); render(); });
+  else if (action === 'del-liability') confirmDialog(t('confirmDelete'), t('yesDelete'), () => { state.liabilities = state.liabilities.filter((x) => x.id !== id); save(); render(); });
+  else if (action === 'export-json') download('finance-tracker-backup.json', JSON.stringify(state, null, 2), 'application/json');
+  else if (action === 'export-csv') {
+    const rows = [['date', 'type', 'amount', 'currency', 'category', 'merchant', 'note', 'account']];
+    state.transactions.forEach((x) => rows.push([x.date, x.type, x.amount, x.currency, catLabel(state, x.category, lang()), x.merchant, x.note,
+      (state.accounts.find((a) => a.id === x.accountId) || {}).name || '']));
+    download('finance-tracker.csv', rows.map((r) => r.map(csvCell).join(',')).join('\n'), 'text/csv;charset=utf-8');
+  }
+  else if (action === 'reset-all') confirmDialog(t('confirmWipe'), t('yesDelete'), () => {
+    localStorage.removeItem(currentKey());
+    state = defaultState(); save(); render();
+  });
+  else if (action === 'guest') { localStorage.setItem('ft.seen', '1'); render(); }
+  else if (action === 'show-login') renderLogin();
+  else if (action === 'google-login') {
+    try { const ctx = await loadFirebase(); await ctx.signInWithPopup(ctx.auth, new ctx.GoogleAuthProvider()); }
+    catch (err) { toast(t('authError')); }
+  }
+  else if (action === 'create-account') {
+    const email = $('#login-email').value.trim(), pass = $('#login-password').value;
+    if (pass.length < 8) { $('#login-err').textContent = t('weakPassword'); return; }
+    try { const ctx = await loadFirebase(); await ctx.createUserWithEmailAndPassword(ctx.auth, email, pass); }
+    catch (err) { $('#login-err').textContent = t('authError'); }
+  }
+  else if (action === 'forgot-password') {
+    const email = $('#login-email').value.trim();
+    if (email) { try { const ctx = await loadFirebase(); await ctx.sendPasswordResetEmail(ctx.auth, email); } catch (err) { /* generic */ } }
+    toast(t('resetSent'));
+  }
+  else if (action === 'sign-out') {
+    try { const ctx = await loadFirebase(); if (ctx) await ctx.signOut(ctx.auth); } catch (err) { /* local cleanup in auth listener */ }
+  }
+  else if (action === 'delete-cloud') confirmDialog(t('confirmDelete'), t('yesDelete'), async () => {
+    try { const ctx = await loadFirebase(); await ctx.deleteDoc(ctx.doc(ctx.db, 'users', authUser.uid, 'data', 'state')); toast(t('saved')); }
+    catch (err) { toast(t('authError')); }
+  });
+  else if (action === 'delete-account') confirmDialog(t('confirmDelete'), t('yesDelete'), async () => {
+    try {
+      const ctx = await loadFirebase();
+      await ctx.deleteDoc(ctx.doc(ctx.db, 'users', authUser.uid, 'data', 'state'));
+      await ctx.auth.currentUser.delete();
+    } catch (err) { toast(t('authError')); }
+  });
+  else if (action === 'pin-set') {
+    if (!crypto.subtle) { toast(t('authError')); return; }
+    simpleForm(t('pinLock'), [
+      { id: 'pin', label: t('pinEnter') + ' (4+)', type: 'password', required: true },
+      { id: 'pin2', label: t('pinEnter') + ' ✓', type: 'password', required: true }
+    ], async (v) => {
+      if (v.pin.length < 4 || v.pin !== v.pin2) { toast(t('pinWrong')); return; }
+      await setPin(v.pin); sessionStorage.setItem('ft.unlocked', '1');
+      closeModal(); toast(t('saved')); render(); resetLockTimer();
+    });
+  }
+  else if (action === 'pin-off') {
+    simpleForm(t('pinOff'), [{ id: 'pin', label: t('pinEnter'), type: 'password', required: true }], async (v) => {
+      if (await verifyPin(v.pin)) {
+        localStorage.removeItem(LOCK_KEY); state.settings.lockEnabled = false; save();
+        closeModal(); render();
+      } else toast(t('pinWrong'));
+    });
+  }
+  else if (action === 'lock-now') lockApp();
+  else if (action === 'pin-forgot') confirmDialog(t('confirmWipe'), t('wipe'), () => {
+    Object.keys(localStorage).filter((k) => k.startsWith('ft.')).forEach((k) => localStorage.removeItem(k));
+    state = defaultState(); locked = false; save(); renderLogin();
+  });
+});
+['pointerdown', 'keydown'].forEach((ev) => document.addEventListener(ev, resetLockTimer, { passive: true }));
+
+/* ---------- init ---------- */
+state = loadLocal(GUEST_KEY) || defaultState();
+applyThemeLang();
+if (state.settings.lockEnabled && localStorage.getItem(LOCK_KEY) && sessionStorage.getItem('ft.unlocked') !== '1') {
+  locked = true; renderLock();
+} else if (!localStorage.getItem('ft.seen')) {
+  renderLogin();
+} else {
+  render();
+}
+resetLockTimer();
+if (firebaseConfigured()) loadFirebase().catch(() => { /* guest mode keeps working */ });
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+}
