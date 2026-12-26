@@ -755,6 +755,7 @@ Object.assign(I18N.ar, {
   installTitle: '📲 ثبّت حسابك على موبايلك',
   installHint: 'ثبّته على الشاشة الرئيسية ويفتح زي تطبيق، أسرع ومن غير ما تدور على الرابط كل مرة. بيشتغل أوفلاين بعد أول تحميل.',
   installBtn: 'ثبّت التطبيق', installDismiss: 'مش دلوقتي',
+  installApk: '🤖 حمّل نسخة أندرويد (APK)',
   installDone: 'اتثبّت حسابك ✅ هتلاقيه على الشاشة الرئيسية',
   installHelpTitle: 'تثبيت حسابك على جهازك',
   installIos: 'افتح الرابط ده في Safari على الآيفون.\nاضغط زرار المشاركة ⬆️ تحت الشاشة.\nاختار «إضافة إلى الشاشة الرئيسية».\nاضغط «إضافة» وهيظهر حسابك كتطبيق.',
@@ -768,6 +769,7 @@ Object.assign(I18N.en, {
   installTitle: '📲 Install Hesabak on your phone',
   installHint: 'Add it to your home screen and open it like an app — faster, no hunting for the link. Works offline after the first load.',
   installBtn: 'Install app', installDismiss: 'Not now',
+  installApk: '🤖 Download Android app (APK)',
   installDone: 'Hesabak installed ✅ Find it on your home screen',
   installHelpTitle: 'Install Hesabak on your device',
   installIos: 'Open this link in Safari on your iPhone.\nTap the Share button ⬆️ at the bottom.\nChoose “Add to Home Screen”.\nTap “Add” and Hesabak appears as an app.',
@@ -864,7 +866,9 @@ function installCardHtml(context) {
     '<div class="row" style="margin-top:12px"><button class="btn" style="flex:1" data-action="install-app">' + esc(t('installBtn')) + '</button>' +
     (context === 'home'
       ? '<button class="btn ghost" data-action="install-dismiss">' + esc(t('installDismiss')) + '</button>' : '') +
-    '</div></section>';
+    '</div>' +
+    '<div class="row" style="margin-top:8px"><a class="btn ghost" style="flex:1;text-align:center;text-decoration:none" href="https://github.com/OmarGabo83/Finance-Tracker/releases/download/v1.0.0/Hesabak.apk" rel="noopener">' + esc(t('installApk')) + '</a></div>' +
+    '</section>';
 }
 function openInstallHelp() {
   const platform = installPlatform(navigator.userAgent, navigator.maxTouchPoints);
