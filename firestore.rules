@@ -1,6 +1,6 @@
 rules_version = '2';
 
-// Finance Tracker: each signed-in user can access ONLY their own data.
+// Hesabak (حسابك): each signed-in user can access ONLY their own data.
 // Everything else is denied.
 service cloud.firestore {
   match /databases/{database}/documents {

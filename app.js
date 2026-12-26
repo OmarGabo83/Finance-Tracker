@@ -1,5 +1,5 @@
 'use strict';
-/* Finance Tracker — voice-first personal finance, data stays in your browser. */
+/* حسابك | Hesabak — voice-first personal finance, data stays yours. */
 const CURRENCIES = ['EGP', 'SAR', 'AED', 'USD', 'EUR', 'KWD'];
 const CURRENCY_NAMES = {
   EGP: { ar: 'جنيه', en: 'EGP' }, SAR: { ar: 'ريال', en: 'SAR' }, AED: { ar: 'درهم', en: 'AED' },
@@ -38,7 +38,7 @@ const ACCOUNT_TYPES = {
 };
 const I18N = {
   ar: {
-    appName: 'Finance Tracker', tagline: 'مصروفاتك بصوتك، وبياناتك عندك',
+    appName: 'حسابك', tagline: 'مصروفاتك بصوتك، وبياناتك عندك',
     home: 'الرئيسية', transactions: 'المعاملات', ask: 'اسأل فلوسك', plan: 'التخطيط', more: 'المزيد',
     monthIncome: 'دخل الشهر', monthExpense: 'مصروفات الشهر', balance: 'الفرق', savingsRate: 'نسبة الادخار',
     voiceTitle: 'سجّل بصوتك', voiceHint: 'اضغط واتكلم، زي: «صرفت 180 جنيه في ستاربكس»',
@@ -77,7 +77,7 @@ const I18N = {
     fromAccount: 'من حساب', transferDone: 'تم التحويل ✅'
   },
   en: {
-    appName: 'Finance Tracker', tagline: 'Your money by voice, your data stays yours',
+    appName: 'Hesabak', tagline: 'Your money by voice, your data stays yours',
     home: 'Home', transactions: 'Transactions', ask: 'Ask', plan: 'Plan', more: 'More',
     monthIncome: 'Income this month', monthExpense: 'Spent this month', balance: 'Difference', savingsRate: 'Savings rate',
     voiceTitle: 'Record by voice', voiceHint: 'Tap and talk, e.g. “spent 180 at Starbucks”',
@@ -661,8 +661,8 @@ function applyThemeLang() {
 }
 Object.assign(I18N.ar, {
   syncFail: 'تعذّرت المزامنة، بياناتك محفوظة على الجهاز وهتتزامن لما النت يرجع',
-  login: 'تسجيل الدخول', loginTitle: 'أهلًا بيك في Finance Tracker',
-  loginSub: 'سجّل دخولك عشان بياناتك تتزامن بين أجهزتك، أو كمّل كضيف وبياناتك هتفضل في متصفحك بس.',
+  login: 'تسجيل الدخول', loginTitle: 'أهلًا بيك في حسابك',
+  loginSub: 'سجّل دخولك عشان بياناتك في حسابك تتزامن بين أجهزتك، أو كمّل كضيف وبياناتك هتفضل في متصفحك بس.',
   google: 'الدخول بحساب Google', email: 'البريد الإلكتروني', password: 'كلمة المرور',
   signIn: 'دخول', createAccount: 'إنشاء حساب', forgot: 'نسيت كلمة المرور؟',
   guest: 'المتابعة كضيف (بدون حساب)', or: 'أو',
@@ -682,8 +682,8 @@ Object.assign(I18N.ar, {
 });
 Object.assign(I18N.en, {
   syncFail: 'Sync failed; data is saved on this device and will sync when you are back online',
-  login: 'Sign in', loginTitle: 'Welcome to Finance Tracker',
-  loginSub: 'Sign in to sync your data across devices, or continue as guest and keep data in this browser only.',
+  login: 'Sign in', loginTitle: 'Welcome to Hesabak',
+  loginSub: 'Sign in to sync your Hesabak data across devices, or continue as guest and keep data in this browser only.',
   google: 'Continue with Google', email: 'Email', password: 'Password',
   signIn: 'Sign in', createAccount: 'Create account', forgot: 'Forgot password?',
   guest: 'Continue as guest (no account)', or: 'or',
@@ -1644,12 +1644,12 @@ document.addEventListener('click', async (e) => {
     { id: 'currency', label: t('currency'), options: CURRENCIES, value: state.settings.currency, labelFn: (c) => c }
   ], (v) => { state.liabilities.push({ id: uid(), name: v.name.slice(0, 80), remaining: Math.abs(Number(v.remaining) || 0), monthly: Math.abs(Number(v.monthly) || 0), currency: v.currency }); save(); closeModal(); render(); });
   else if (action === 'del-liability') confirmDialog(t('confirmDelete'), t('yesDelete'), () => { state.liabilities = state.liabilities.filter((x) => x.id !== id); save(); render(); });
-  else if (action === 'export-json') download('finance-tracker-backup.json', JSON.stringify(state, null, 2), 'application/json');
+  else if (action === 'export-json') download('hesabak-backup.json', JSON.stringify(state, null, 2), 'application/json');
   else if (action === 'export-csv') {
     const rows = [['date', 'type', 'amount', 'currency', 'category', 'merchant', 'note', 'payment_method', 'account']];
     state.transactions.forEach((x) => rows.push([x.date, x.type, x.amount, x.currency, catLabel(state, x.category, lang()), x.merchant, x.note, methodLabel(x.paymentMethod, lang()),
       (state.accounts.find((a) => a.id === x.accountId) || {}).name || '']));
-    download('finance-tracker.csv', rows.map((r) => r.map(csvCell).join(',')).join('\n'), 'text/csv;charset=utf-8');
+    download('hesabak.csv', rows.map((r) => r.map(csvCell).join(',')).join('\n'), 'text/csv;charset=utf-8');
   }
   else if (action === 'reset-all') confirmDialog(t('confirmWipe'), t('yesDelete'), () => {
     localStorage.removeItem(currentKey());
