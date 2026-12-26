@@ -1396,11 +1396,13 @@ async function loadFirebase() {
     auth: authMod.getAuth(app), db: fsMod.getFirestore(app),
     doc: fsMod.doc, getDoc: fsMod.getDoc, setDoc: fsMod.setDoc, deleteDoc: fsMod.deleteDoc,
     GoogleAuthProvider: authMod.GoogleAuthProvider, signInWithPopup: authMod.signInWithPopup,
+    signInWithRedirect: authMod.signInWithRedirect, getRedirectResult: authMod.getRedirectResult,
     signInWithEmailAndPassword: authMod.signInWithEmailAndPassword,
     createUserWithEmailAndPassword: authMod.createUserWithEmailAndPassword,
     sendPasswordResetEmail: authMod.sendPasswordResetEmail,
     signOut: authMod.signOut, onAuthStateChanged: authMod.onAuthStateChanged
   };
+  if (firebaseCtx.getRedirectResult) firebaseCtx.getRedirectResult(firebaseCtx.auth).catch(() => {});
   firebaseCtx.onAuthStateChanged(firebaseCtx.auth, async (user) => {
     if (user) {
       const guest = loadLocal(GUEST_KEY);
@@ -1451,7 +1453,7 @@ function renderLogin() {
     try {
       const ctx = await loadFirebase();
       await ctx.signInWithEmailAndPassword(ctx.auth, $('#login-email').value.trim(), $('#login-password').value);
-    } catch (err) { $('#login-err').textContent = t('authError'); }
+    } catch (err) { $('#login-err').textContent = t('authError') + (err && err.code ? ' (' + err.code + ')' : ''); }
   });
 }
 
@@ -1656,14 +1658,21 @@ document.addEventListener('click', async (e) => {
   else if (action === 'guest') { localStorage.setItem('ft.seen', '1'); render(); }
   else if (action === 'show-login') renderLogin();
   else if (action === 'google-login') {
-    try { const ctx = await loadFirebase(); await ctx.signInWithPopup(ctx.auth, new ctx.GoogleAuthProvider()); }
-    catch (err) { toast(t('authError')); }
+    try {
+      const ctx = await loadFirebase();
+      try { await ctx.signInWithPopup(ctx.auth, new ctx.GoogleAuthProvider()); }
+      catch (err) {
+        if (err && (err.code === 'auth/popup-blocked' || err.code === 'auth/cancelled-popup-request')) {
+          await ctx.signInWithRedirect(ctx.auth, new ctx.GoogleAuthProvider());
+        } else throw err;
+      }
+    } catch (err) { toast(t('authError') + (err && err.code ? ' (' + err.code + ')' : '')); }
   }
   else if (action === 'create-account') {
     const email = $('#login-email').value.trim(), pass = $('#login-password').value;
     if (pass.length < 8) { $('#login-err').textContent = t('weakPassword'); return; }
     try { const ctx = await loadFirebase(); await ctx.createUserWithEmailAndPassword(ctx.auth, email, pass); }
-    catch (err) { $('#login-err').textContent = t('authError'); }
+    catch (err) { $('#login-err').textContent = t('authError') + (err && err.code ? ' (' + err.code + ')' : ''); }
   }
   else if (action === 'forgot-password') {
     const email = $('#login-email').value.trim();
