@@ -1,4 +1,4 @@
-const CACHE = 'hesabak-v10';
+const CACHE = 'hesabak-v11';
 const ASSETS = ['./', 'index.html', 'styles.css', 'app.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'firebase-config.js'];
 // Code/markup: network-first so updates appear immediately, cache is the offline fallback.
 // Icons/manifest: cache-first (they rarely change).

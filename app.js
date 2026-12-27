@@ -1462,7 +1462,7 @@ function quickForm(type) {
 }
 function simpleForm(title, fields, onSubmit) {
   openModal('<h2>' + esc(title) + '</h2><form id="simple-form"><div class="form-grid">' +
-    fields.map((f) => '<div class="' + (f.full ? 'full' : '') + '"><label for="sf-' + esc(f.id) + '">' + esc(f.label) + '</label>' +
+    fields.map((f) => '<div id="sf-wrap-' + esc(f.id) + '" class="' + (f.full ? 'full' : '') + '"><label for="sf-' + esc(f.id) + '">' + esc(f.label) + '</label>' +
       (f.checkbox
         ? '<label class="check-row"><input type="checkbox" id="sf-' + esc(f.id) + '"' + (f.value ? ' checked' : '') + '> ' + esc(f.label) + '</label>'
         : f.options
@@ -1472,6 +1472,21 @@ function simpleForm(title, fields, onSubmit) {
           (f.step ? ' step="' + f.step + '"' : '') + (f.required ? ' required' : '') + ' maxlength="120">') + '</div>').join('') +
     '</div><div class="row" style="margin-top:18px"><button class="btn" type="submit" style="flex:1">' + esc(t('save')) + '</button>' +
     '<button class="btn secondary" type="button" data-action="close-modal">' + esc(t('cancel')) + '</button></div></form>');
+  // Conditional fields: showWhen {field, equals} or {field, notEquals} — toggled live.
+  const applyVisibility = () => fields.forEach((f) => {
+    if (!f.showWhen) return;
+    const src = $('#sf-' + f.showWhen.field);
+    const wrap = $('#sf-wrap-' + f.id);
+    if (!src || !wrap) return;
+    const show = f.showWhen.equals != null ? src.value === f.showWhen.equals : src.value !== f.showWhen.notEquals;
+    wrap.style.display = show ? '' : 'none';
+  });
+  fields.forEach((f) => {
+    if (!f.showWhen) return;
+    const src = $('#sf-' + f.showWhen.field);
+    if (src) src.addEventListener('change', applyVisibility);
+  });
+  applyVisibility();
   $('#simple-form').addEventListener('submit', (e) => {
     e.preventDefault();
     const vals = {};
@@ -1901,14 +1916,17 @@ document.addEventListener('click', async (e) => {
       { id: 'name', label: t('name'), required: true, full: true, value: asset.name },
       { id: 'kind', label: t('type'), options: Object.keys(ASSET_KINDS).map((k) => ({ id: k, name: ASSET_KINDS[k].icon + ' ' + ASSET_KINDS[k][lang()] })), value: asset.kind },
       { id: 'investedAmount', label: t('investedAmount'), type: 'number', min: 0, step: 'any', value: asset.investedAmount == null ? '' : asset.investedAmount },
-      { id: 'currentValue', label: t('currentValue'), type: 'number', min: 0, step: 'any', value: assetCurrentValue(asset) },
-      { id: 'grams', label: t('grams') + ' (' + t('gold') + ')', type: 'number', min: 0, step: 'any', value: asset.grams || 0 },
-      { id: 'pricePerGram', label: t('pricePerGram'), type: 'number', min: 0, step: 'any', value: asset.pricePerGram || 0 },
+      { id: 'currentValue', label: t('currentValue'), type: 'number', min: 0, step: 'any', value: assetCurrentValue(asset), showWhen: { field: 'kind', notEquals: 'gold' } },
+      { id: 'grams', label: t('grams') + ' (' + t('gold') + ')', type: 'number', min: 0, step: 'any', value: asset.grams || 0, showWhen: { field: 'kind', equals: 'gold' } },
+      { id: 'pricePerGram', label: t('pricePerGram'), type: 'number', min: 0, step: 'any', value: asset.pricePerGram || 0, showWhen: { field: 'kind', equals: 'gold' } },
       { id: 'currency', label: t('currency'), options: CURRENCIES, value: asset.currency, labelFn: (c) => c }
     ], (v) => {
-      const currentValue = Math.abs(Number(v.currentValue) || 0);
+      const grams = Math.abs(Number(v.grams) || 0);
+      const pricePerGram = Math.abs(Number(v.pricePerGram) || 0);
+      // Gold's current value is grams x price per gram, never the hidden manual field.
+      const currentValue = v.kind === 'gold' ? grams * pricePerGram : Math.abs(Number(v.currentValue) || 0);
       const rec = { id: asset.id || uid(), name: v.name.slice(0, 80), kind: ASSET_KINDS[v.kind] ? v.kind : 'other',
-        grams: Math.abs(Number(v.grams) || 0), pricePerGram: Math.abs(Number(v.pricePerGram) || 0),
+        grams: v.kind === 'gold' ? grams : 0, pricePerGram: v.kind === 'gold' ? pricePerGram : 0,
         investedAmount: v.investedAmount === '' || v.investedAmount == null ? null : Math.abs(Number(v.investedAmount) || 0),
         currentValue, value: currentValue, currency: v.currency };
       const i = state.assets.findIndex((x) => x.id === rec.id);
