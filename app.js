@@ -2036,5 +2036,12 @@ try {
   }
 } catch (e) { /* notifications optional */ }
 if (firebaseConfigured()) loadFirebase().catch(() => { /* guest mode keeps working */ });
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator) {
+  let swReloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (swReloaded) return; swReloaded = true; location.reload();
+  });
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' })
+    .then((reg) => reg.update()).catch(() => {});
+}
 }
