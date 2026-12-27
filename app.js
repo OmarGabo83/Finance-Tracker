@@ -74,7 +74,7 @@ const I18N = {
     language: 'اللغة', theme: 'المظهر', dark: 'داكن', light: 'فاتح', baseCurrency: 'العملة الأساسية',
     monthStart: 'بداية الشهر المالي (يوم القبض)', rates: 'أسعار الصرف مقابل العملة الأساسية (يدوي)',
     exportJson: 'تصدير نسخة احتياطية JSON', importJson: 'استيراد نسخة احتياطية', exportCsv: 'تصدير CSV',
-    resetAll: 'مسح كل البيانات', privacy: 'الخصوصية',
+    resetAll: 'مسح كل البيانات', privacy: 'الخصوصية', removeDemo: '🧹 مسح البيانات التجريبية بس', demoRemoved: 'اتمسحت البيانات التجريبية، بياناتك زي ما هي ✅',
     privacyText: 'كضيف، بياناتك محفوظة في متصفحك على جهازك فقط. ولو سجلت دخول، بياناتك بتتزامن مع حسابك انت بس عشان توصلها من أي جهاز، ومحدش غيرك يقدر يشوفها. مفيش تتبّع ولا إعلانات. قفل التطبيق قفل محلي على الجهاز. وخد نسخة احتياطية من وقت للتاني للأمان.',
     lockNow: 'اقفل التطبيق', changePassword: 'تغيير كلمة المرور', autoLock: 'القفل التلقائي بعد خمول (دقائق، 0 = إيقاف)',
     customCategory: 'تصنيف جديد', addCategory: 'أضف تصنيف', listening: 'بسمعك… اتكلم دلوقتي',
@@ -113,7 +113,7 @@ const I18N = {
     language: 'Language', theme: 'Theme', dark: 'Dark', light: 'Light', baseCurrency: 'Base currency',
     monthStart: 'Financial month start (payday)', rates: 'Exchange rates vs base currency (manual)',
     exportJson: 'Export JSON backup', importJson: 'Import backup', exportCsv: 'Export CSV',
-    resetAll: 'Erase all data', privacy: 'Privacy',
+    resetAll: 'Erase all data', privacy: 'Privacy', removeDemo: '🧹 Remove demo data only', demoRemoved: 'Demo data removed; your data is untouched ✅',
     privacyText: 'As a guest, your data lives in your browser on your device only. If you sign in, your data syncs to your own account so you can reach it from any device, and nobody else can see it. No tracking, no ads. The app lock is a local device lock. Export a backup now and then to be safe.',
     lockNow: 'Lock app', changePassword: 'Change password', autoLock: 'Auto-lock after inactivity (minutes, 0 = off)',
     customCategory: 'New category', addCategory: 'Add category', listening: 'Listening… speak now',
@@ -702,12 +702,18 @@ function save() {
     syncTimer = setTimeout(syncToCloud, 800);
   }
 }
+function stripDemo(st) {
+  const c = JSON.parse(JSON.stringify(st));
+  c.transactions = (c.transactions || []).filter((x) => x.source !== 'demo');
+  c.goals = (c.goals || []).filter((x) => x.source !== 'demo');
+  return c;
+}
 async function syncToCloud() {
   if (!authUser || !firebaseCtx) return;
   try {
     const { db, doc, setDoc } = firebaseCtx;
     await setDoc(doc(db, 'users', authUser.uid, 'data', 'state'), {
-      state: JSON.parse(JSON.stringify(state)), updatedAt: Date.now()
+      state: stripDemo(state), updatedAt: Date.now()
     });
   } catch (e) { toast(t('syncFail')); }
 }
@@ -720,9 +726,9 @@ function mergeStates(local, cloud) {
   const merged = sanitizeState({
     settings: cloud.transactions.length || cloud.accounts.length > 1 ? cloud.settings : local.settings,
     accounts: union(local.accounts, cloud.accounts),
-    transactions: union(local.transactions, cloud.transactions),
+    transactions: union(local.transactions, cloud.transactions).filter((x) => x.source !== 'demo'),
     budgets: Object.assign({}, local.budgets, cloud.budgets),
-    goals: union(local.goals, cloud.goals),
+    goals: union(local.goals, cloud.goals).filter((x) => x.source !== 'demo'),
     recurring: union(local.recurring, cloud.recurring),
     assets: union(local.assets, cloud.assets),
     liabilities: union(local.liabilities, cloud.liabilities),
@@ -1323,6 +1329,7 @@ function settingsHtml() {
     '<button class="btn secondary" data-action="export-csv">' + esc(t('exportCsv')) + '</button>' +
     '<label class="btn secondary" style="display:inline-flex;align-items:center;margin:0" for="import-file">' + esc(t('importJson')) + '</label>' +
     '<input type="file" id="import-file" accept="application/json" hidden></div>' +
+    (state.transactions.some((x) => x.source === 'demo') ? '<div class="row" style="margin-top:14px"><button class="btn secondary" data-action="remove-demo">' + esc(t('removeDemo')) + '</button></div>' : '') +
     '<div class="row" style="margin-top:14px"><button class="btn danger" data-action="reset-all">' + esc(t('resetAll')) + '</button></div>';
   return h + '</section>';
 }
@@ -1514,8 +1521,13 @@ function loadDemo() {
   ].map((x) => Object.assign({ id: uid(), currency: 'EGP', note: 'demo', paymentMethod: 'cash', accountId: state.accounts[0].id, toAccountId: '', toAmount: null, source: 'demo' }, x));
   state.transactions.push(...demo);
   if (!state.budgets.food) state.budgets.food = 3000;
-  if (!state.goals.length) state.goals.push({ id: uid(), name: lang() === 'ar' ? 'صندوق طوارئ' : 'Emergency fund', target: 20000, saved: 5000, currency: state.settings.currency });
+  if (!state.goals.length) state.goals.push({ id: uid(), source: 'demo', name: lang() === 'ar' ? 'صندوق طوارئ' : 'Emergency fund', target: 20000, saved: 5000, currency: state.settings.currency });
   save(); render();
+}
+function removeDemo() {
+  state.transactions = state.transactions.filter((x) => x.source !== 'demo');
+  state.goals = state.goals.filter((x) => x.source !== 'demo');
+  save(); render(); toast(t('demoRemoved'));
 }
 function download(name, content, type) {
   const url = URL.createObjectURL(new Blob([content], { type }));
@@ -1751,6 +1763,7 @@ document.addEventListener('click', async (e) => {
     render();
   }
   else if (action === 'demo') loadDemo();
+  else if (action === 'remove-demo') removeDemo();
   else if (action === 'add-tx') txForm(null, false);
   else if (action === 'quick-add') quickForm(el.dataset.type);
   else if (action === 'edit-tx') { const tx = state.transactions.find((x) => x.id === id); if (tx) txForm(tx, false); }
